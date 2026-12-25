@@ -1,0 +1,2527 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>減碳存摺小遊戲</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F5EF; --ink:#0B3D2E; --green:#16A34A; --pale:#DCE8DD;
+    --card:#FFFDF8; --line:#CBDCCB; --muted:#5B7268;
+    --warn-bg:#FEF3C7; --warn-ink:#92400E; --warn-line:#F59E0B;
+    --danger:#B91C1C;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;padding:0;height:100%;overscroll-behavior:none}
+  body{
+    background:#E9E4D8; color:var(--ink);
+    font-family:"Noto Sans TC",system-ui,sans-serif;
+    height:100vh; height:100dvh; overflow:hidden;
+  }
+  /* 全螢幕防裁切：桌機固定設計尺寸 1600x900，等比縮放置中，留邊不裁切 */
+  #stage{
+    position:absolute; left:0; top:0; width:1600px; height:900px;
+    background:var(--bg); display:flex; flex-direction:column; overflow:hidden;
+    transform-origin:0 0; box-shadow:0 0 0 1px var(--line);
+  }
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace; font-variant-numeric:tabular-nums}
+  button{
+    font-family:inherit; cursor:pointer; min-height:40px;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+    user-select:none; -webkit-user-select:none;
+  }
+  button:focus-visible{outline:3px solid var(--green); outline-offset:2px}
+
+  /* ---------- header ---------- */
+  header{
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    padding:10px 18px; background:var(--ink); color:#F7F5EF;
+    user-select:none; -webkit-user-select:none;
+  }
+  header h1{font-family:"Noto Serif TC",serif; font-weight:900; font-size:clamp(19px,2.4vw,27px); margin:0; letter-spacing:.04em; white-space:nowrap}
+  header .sub{font-size:13px; color:var(--pale); white-space:nowrap}
+  header h1 .version-tag{font-family:"JetBrains Mono",monospace; font-size:11px; font-weight:700; color:var(--pale); letter-spacing:.08em; margin-left:4px; vertical-align:super}
+  .head-spacer{flex:1}
+  .timer{
+    display:flex; align-items:baseline; gap:6px; background:rgba(247,245,239,.12);
+    border:1.5px solid rgba(220,232,221,.5); border-radius:12px; padding:4px 14px;
+  }
+  .timer .label{font-size:12px; color:var(--pale)}
+  .timer .value{font-size:30px; font-weight:700; line-height:1.15}
+  .timer .unit{font-size:12px; color:var(--pale)}
+  .timer.low .value{color:#FCA5A5}
+  .timer.low{border-color:#FCA5A5}
+  .head-btn{
+    border:1.5px solid rgba(220,232,221,.65); background:transparent; color:#F7F5EF;
+    border-radius:12px; padding:8px 16px; font-size:15px; font-weight:700;
+  }
+  .head-btn:hover{background:rgba(247,245,239,.14)}
+  .head-btn.primary{background:var(--green); border-color:var(--green); color:#fff}
+  .head-btn.primary:hover{background:#128A3E}
+
+  /* ---------- 遊戲時鐘（一局 = 一週） ---------- */
+  .clock{
+    display:flex; align-items:center; gap:10px; background:rgba(247,245,239,.12);
+    border:2px solid rgba(220,232,221,.65); border-radius:12px; padding:3px 12px 3px 14px;
+  }
+  .clock .label{font-size:12px; color:var(--pale); white-space:nowrap}
+  .clock .value{font-size:29px; font-weight:700; line-height:1.15; white-space:nowrap}
+  .period-pill{
+    font-size:14px; font-weight:900; letter-spacing:.06em; white-space:nowrap;
+    border-radius:999px; padding:4px 13px; background:var(--pale); color:var(--ink);
+  }
+  .period-pill.lunch{background:#FDE68A; color:var(--warn-ink)}
+  .period-pill.after{background:#FDBA74; color:#7C2D12}
+  .clock[data-period="lunch"]{border-color:var(--warn-line)}
+  .clock[data-period="after"]{border-color:#FB923C}
+
+  /* ---------- 本週課表時間軸 ---------- */
+  .schedule-bar{
+    display:flex; align-items:center; gap:14px;
+    max-width:1600px; width:100%; margin:0 auto; padding:9px 18px 0;
+    user-select:none; -webkit-user-select:none;
+  }
+  .week-progress{display:flex; align-items:center; gap:9px; white-space:nowrap; font-weight:900; font-size:15px}
+  .week-dots{display:flex; gap:5px}
+  .week-dots i{
+    width:11px; height:11px; border-radius:50%; border:2px solid var(--green);
+    background:transparent; display:block;
+  }
+  .week-dots i.on{background:var(--green)}
+  .week-dots i.current{box-shadow:0 0 0 3px rgba(22,163,74,.3)}
+  .day-timeline{
+    position:relative; flex:1; display:flex; height:42px; min-width:0;
+    border:1.5px solid var(--line); border-radius:11px; overflow:visible; background:var(--card);
+  }
+  .day-seg{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-size:13px; font-weight:900; line-height:1.2; min-width:0; overflow:hidden;
+    border-radius:9px; color:var(--muted); transition:background .2s, box-shadow .2s, color .2s;
+  }
+  .day-seg b{font-size:11.5px; font-weight:700}
+  .day-seg.seg-lunch{background:#FEF3C7}
+  .day-seg.seg-after{background:#FFEDD5; color:#9A3412}
+  .day-seg.active{color:var(--ink); box-shadow:inset 0 0 0 2.5px var(--green)}
+  .day-seg.seg-lunch.active{box-shadow:inset 0 0 0 2.5px var(--warn-line); color:var(--warn-ink)}
+  .day-seg.seg-after.active{box-shadow:inset 0 0 0 2.5px #EA580C; color:#7C2D12}
+  /* 預判放學窗口：下午接近 16:00 時柔和閃爍提示準備關冷氣；今日完成後轉綠標示 */
+  .day-seg.seg-after.soon{
+    background:#FED7AA; color:#7C2D12;
+    box-shadow:inset 0 0 0 2px #EA580C;
+    animation:afterCue 1s ease-in-out infinite;
+  }
+  .day-seg.seg-after.done{
+    background:#DCFCE7; color:var(--ink);
+    box-shadow:inset 0 0 0 2px var(--green);
+    animation:none;
+  }
+  @keyframes afterCue{
+    50%{background:#FDBA74; box-shadow:inset 0 0 0 2.5px #C2410C}
+  }
+  .time-marker{
+    position:absolute; top:-4px; bottom:-4px; width:4.5px; left:0;
+    background:var(--ink); border-radius:3px; transform:translateX(-50%);
+    transition:left .12s linear; pointer-events:none; z-index:2;
+  }
+  .schedule-hint{font-size:13px; font-weight:700; color:var(--warn-ink); white-space:nowrap}
+
+  /* ---------- 時段提示 / 抽查橫幅（固定在教室場景內，絕不遮擋按鈕與存摺） ---------- */
+  .period-banner{
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -56%);
+    z-index:7; width:min(460px, calc(100% - 28px)); pointer-events:none; text-align:center;
+    background:var(--ink); color:#F7F5EF; border:3px solid var(--green); border-radius:16px;
+    padding:12px 18px 13px; box-shadow:0 14px 34px rgba(11,61,46,.32);
+    opacity:0; visibility:hidden; transition:opacity .2s, transform .2s, visibility .2s;
+  }
+  .period-banner.show{opacity:1; visibility:visible; transform:translate(-50%, -50%)}
+  .period-banner.lunch{background:#FFFBEB; color:var(--warn-ink); border-color:var(--warn-line)}
+  .period-banner.after{background:#FFF7ED; color:#7C2D12; border-color:#EA580C}
+  .period-banner .p-title{font-family:"Noto Serif TC",serif; font-weight:900; font-size:25px; letter-spacing:.06em; line-height:1.25}
+  .period-banner .p-text{font-size:15px; font-weight:700; margin-top:3px}
+
+  .audit-banner{
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -56%);
+    z-index:9; width:min(490px, calc(100% - 28px)); pointer-events:none;
+    background:var(--warn-bg); border:3px solid var(--warn-line); border-radius:16px;
+    color:var(--warn-ink); padding:12px 18px 14px; text-align:center;
+    box-shadow:0 14px 36px rgba(146,64,14,.34);
+    opacity:0; visibility:hidden; transition:opacity .18s, transform .18s, visibility .18s;
+  }
+  .audit-banner.show{
+    opacity:1; visibility:visible; transform:translate(-50%, -50%);
+    animation:auditBannerPulse .6s ease-in-out infinite;
+  }
+  .audit-banner .a-title{font-family:"Noto Serif TC",serif; font-weight:900; font-size:25px; letter-spacing:.08em; line-height:1.25}
+  .audit-banner .a-title .mono{font-size:28px}
+  .audit-banner .a-text{font-size:15px; font-weight:700; margin-top:2px}
+  .audit-track{height:8px; background:rgba(146,64,14,.18); border-radius:999px; overflow:hidden; margin-top:9px}
+  .audit-bar{height:100%; width:100%; background:var(--warn-line); border-radius:999px}
+
+  /* 舒適度過低突發事件橫幅（錨定於教室場景內，z-index 低於抽查橫幅，絕不遮擋按鈕與存摺） */
+  .comfort-banner{
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -56%);
+    z-index:8; width:min(490px, calc(100% - 28px)); pointer-events:none;
+    background:#FEF2F2; border:3px solid var(--danger); border-radius:16px;
+    color:var(--danger); padding:12px 18px 14px; text-align:center;
+    box-shadow:0 14px 36px rgba(185,28,28,.3);
+    opacity:0; visibility:hidden; transition:opacity .18s, transform .18s, visibility .18s;
+  }
+  .comfort-banner.show{
+    opacity:1; visibility:visible; transform:translate(-50%, -50%);
+    animation:comfortBannerPulse .7s ease-in-out infinite;
+  }
+  .comfort-banner .c-title{font-family:"Noto Serif TC",serif; font-weight:900; font-size:24px; letter-spacing:.06em; line-height:1.25}
+  .comfort-banner .c-text{font-size:14.5px; font-weight:700; margin-top:3px; color:#7F1D1D}
+  body.comfort-locking .scene-card{
+    border-color:var(--danger);
+    box-shadow:inset 0 0 0 3px rgba(185,28,28,.35);
+  }
+  body.comfort-locking .comfort-pill{
+    animation:comfortPillPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes comfortBannerPulse{
+    50%{border-color:#EF4444; box-shadow:0 14px 36px rgba(185,28,28,.44), 0 0 0 4px rgba(239,68,68,.25)}
+  }
+  @keyframes comfortPillPulse{
+    50%{background:#FEE2E2; box-shadow:0 0 0 3px rgba(185,28,28,.28)}
+  }
+
+  /* 抽查前純視覺預警標籤（不改抽查時間與判定，只提醒即將抽查） */
+  .audit-prewarn-pill{
+    position:absolute; bottom:10px; left:50%; transform:translateX(-50%);
+    z-index:8; pointer-events:none; white-space:nowrap;
+    background:#FFFBEB; color:var(--warn-ink); border:2.5px solid var(--warn-line);
+    border-radius:999px; padding:4px 14px; font-size:13.5px; font-weight:900;
+    box-shadow:0 6px 18px rgba(245,158,11,.35);
+    opacity:0; visibility:hidden; transition:opacity .14s;
+  }
+  body.audit-prewarn .audit-prewarn-pill{
+    opacity:1; visibility:visible;
+    animation:auditFlash .32s ease-in-out infinite;
+  }
+  body.audit-prewarn .scene-card,
+  body.audit-prewarn .action{
+    border-color:var(--warn-line);
+    animation:auditRingFlash .32s ease-in-out infinite;
+  }
+  body.auditing .scene-card{
+    border-color:var(--warn-line);
+    box-shadow:inset 0 0 0 3px rgba(245,158,11,.55);
+  }
+  body.auditing .action{
+    border-color:var(--warn-line);
+    box-shadow:0 0 0 2px rgba(245,158,11,.35);
+  }
+  @keyframes auditFlash{
+    50%{background:#FDE68A; transform:translateX(-50%) scale(1.05)}
+  }
+  @keyframes auditRingFlash{
+    50%{box-shadow:0 0 0 3px rgba(245,158,11,.5)}
+  }
+  @keyframes auditBannerPulse{
+    50%{border-color:#D97706; box-shadow:0 14px 36px rgba(217,119,6,.48), 0 0 0 4px rgba(245,158,11,.3)}
+  }
+
+  /* ---------- layout ---------- */
+  main{
+    flex:1; display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+    grid-template-rows:minmax(0,1fr);
+    gap:14px; padding:10px 18px 14px; max-width:1600px; width:100%; margin:0 auto; min-height:0;
+  }
+  .col{display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; height:100%; overflow:hidden}
+  .card{background:var(--card); border:1.5px solid var(--line); border-radius:16px}
+
+  /* ---------- scene ---------- */
+  .scene-card{position:relative; overflow:hidden; flex:1 1 0; min-height:0; user-select:none; -webkit-user-select:none}
+  .scene-card svg{position:absolute; inset:0; width:100%; height:100%; display:block}
+  .scene-badge{
+    position:absolute; top:10px; left:12px; z-index:2; background:rgba(11,61,46,.88); color:#F7F5EF;
+    font-size:13px; font-weight:700; border-radius:999px; padding:5px 13px;
+  }
+  .setpoint-chip{
+    position:absolute; top:10px; right:12px; z-index:2; text-align:center;
+    background:var(--ink); color:#F7F5EF; border:2.5px solid var(--green);
+    border-radius:14px; padding:5px 16px 7px; line-height:1.1;
+  }
+  .setpoint-chip .sp-label{font-size:11.5px; font-weight:900; letter-spacing:.14em; color:var(--pale)}
+  .setpoint-chip .sp-value{font-size:34px; font-weight:700}
+  .setpoint-chip .sp-value small{font-size:17px}
+  .setpoint-chip.pop{animation:sppop .45s ease}
+  .setpoint-chip.off{border-color:#A9C6AE}
+  .setpoint-chip.off .sp-value{font-size:21px; padding:5px 2px 3px; white-space:nowrap}
+  .setpoint-chip.rescue{background:#7F1D1D; border-color:#F87171}
+  .setpoint-chip.rescue .sp-label{color:#FECACA}
+  @keyframes sppop{35%{transform:scale(1.16); background:var(--green)}}
+  .heat-pill{
+    font-size:13.5px; font-weight:900; border-radius:999px; padding:4px 13px;
+    background:#FEF2F2; color:var(--danger); border:2px solid var(--danger); white-space:nowrap;
+  }
+  .heat-pill[hidden]{display:none}
+  #airLines{transition:opacity .5s}
+  #airLines path{transition:stroke .5s, stroke-width .5s}
+  .fan-blades{transform-origin:0 0; animation:spin 2.6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .airflow{stroke-dasharray:5 7; animation:flow 1.1s linear infinite}
+  #airLines{transition:opacity .6s ease}
+  @keyframes flow{to{stroke-dashoffset:-24}}
+  .sun-rays{transform-origin:0 0; animation:spin 26s linear infinite}
+  #windowPane{transition:transform .7s cubic-bezier(.45,.05,.25,1)}
+  .scene-card.window-open #windowPane{transform:translateX(68px)}
+  #breezeLines{opacity:0; transition:opacity .4s}
+  .scene-card.window-open #breezeLines{opacity:1}
+  .breeze{stroke-dasharray:6 8; animation:flow .8s linear infinite}
+
+  /* ---------- temperature & real-time comfort ---------- */
+  .temp-card{padding:10px 16px 12px}
+  .temp-top{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .temp-top .t-label{font-weight:900; font-size:16px}
+  .temp-value{font-size:30px; font-weight:700; line-height:1}
+  .temp-value small{font-size:15px}
+  /* 即時舒適度徽章：將既有內部 state.comfort 即時可視化 */
+  .comfort-pill{
+    display:inline-flex; align-items:baseline; gap:2px;
+    font-size:13px; font-weight:900; border-radius:999px; padding:4px 11px;
+    background:#EAF6EC; color:var(--ink); border:1.5px solid #86EFAC;
+    white-space:nowrap; transition:background .2s, border-color .2s, color .2s;
+  }
+  .comfort-pill b{font-size:14.5px}
+  .comfort-pill small{font-size:11px; font-weight:700}
+  .comfort-pill .c-short{display:none}
+  .comfort-pill.warn{background:#FEF3C7; color:var(--warn-ink); border-color:var(--warn-line)}
+  .comfort-pill.bad{background:#FEF2F2; color:var(--danger); border-color:#FCA5A5}
+  .temp-state{font-size:13.5px; font-weight:700; color:var(--green)}
+  .temp-state.warn{color:var(--warn-ink)}
+  .temp-trend{
+    margin-left:auto; font-size:13px; font-weight:900; border-radius:999px;
+    padding:4px 12px; background:#FEF3C7; color:var(--warn-ink); border:1.5px solid var(--warn-line);
+    white-space:nowrap;
+  }
+  .temp-trend.cooling{background:#EAF6EC; color:var(--ink); border-color:var(--green)}
+  .temp-bar-wrap{margin-top:9px}
+  .temp-bar{
+    position:relative; height:16px; border-radius:999px; border:1.5px solid var(--line);
+    /* 色帶精準對應 24~33°C：26~28°C 綠色最舒適、28~29°C 稍熱黃、29~30°C 明顯熱橘、30°C+ 過熱紅 */
+    background:linear-gradient(to right,
+      #CFE8F3 0%,
+      #CFE8F3 20%,
+      #9AE6B4 22.2%,
+      #86EFAC 44.4%,
+      #FDE68A 55.6%,
+      #FB923C 66.7%,
+      #EF4444 100%);
+    overflow:visible;
+  }
+  .temp-fill{
+    position:absolute; left:0; top:0; bottom:0; width:50%; border-radius:999px;
+    background:rgba(11,61,46,.16); transition:width .25s linear;
+  }
+  .temp-needle{
+    position:absolute; top:-5px; bottom:-5px; width:4px; margin-left:-2px; left:50%;
+    background:var(--ink); border-radius:2px; transition:left .25s linear;
+  }
+  .temp-floor-mark{
+    position:absolute; top:-4px; bottom:-4px; width:2.5px; margin-left:-1.25px; left:44.4%;
+    background:var(--warn-ink); opacity:.85;
+  }
+  .temp-hot-mark{
+    position:absolute; top:-4px; bottom:-4px; width:2.5px; margin-left:-1.25px; left:55.6%;
+    background:#C2410C; opacity:.9;
+  }
+  .temp-scale{
+    position:relative; height:16px; font-size:12px; color:var(--muted); margin-top:5px;
+  }
+  .temp-scale span{position:absolute; top:0; line-height:1.15; white-space:nowrap}
+  .temp-scale .sc-24{left:0}
+  .temp-scale .sc-26{left:22.2%; transform:translateX(-50%); color:var(--green); font-weight:700}
+  .temp-scale .floor-mark{left:44.4%; transform:translateX(-50%); color:var(--warn-ink); font-weight:900}
+  .temp-scale .hot-mark{left:55.6%; transform:translateX(-50%); color:#C2410C; font-weight:900}
+  .temp-scale .sc-33{right:0}
+  .temp-card,.actions{flex:none}
+
+  /* ---------- actions ---------- */
+  .actions{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .action.wide{grid-column:1/-1}
+  .action{
+    display:flex; align-items:center; gap:11px; text-align:left;
+    background:var(--card); border:2px solid var(--line); border-radius:14px; padding:10px 13px;
+    color:var(--ink); transition:border-color .15s, background .15s, transform .08s;
+  }
+  .action:hover:not(:disabled){border-color:var(--green); background:#F0F7F0}
+  .action:active:not(:disabled){transform:scale(.98)}
+  .action:disabled{opacity:.45; cursor:not-allowed}
+  .action.open{border-color:var(--green); background:#EAF6EC; box-shadow:inset 0 0 0 1.5px var(--green)}
+  .action.locked{opacity:.62}
+  .action.locked .a-sub{color:var(--warn-ink); font-weight:700}
+  .action.period-ready{
+    border-color:var(--warn-line); background:#FFFBEB;
+    box-shadow:0 0 0 3px rgba(245,158,11,.35); animation:periodPulse 1s ease-in-out infinite;
+  }
+  @keyframes periodPulse{50%{box-shadow:0 0 0 6px rgba(245,158,11,.18)}}
+  .action .icon{
+    flex:none; width:42px; height:42px; border-radius:11px; background:var(--pale);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .action .icon svg{width:25px; height:25px; stroke:var(--ink); fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
+  .action .a-name{font-weight:900; font-size:16.5px; line-height:1.25}
+  .action .a-sub{font-size:13px; color:var(--muted); margin-top:1px}
+  .action .a-sub b{color:var(--green)}
+  .action .key{
+    margin-left:auto; flex:none; font-size:12px; color:var(--muted);
+    border:1.5px solid var(--line); border-bottom-width:3px; border-radius:6px; padding:1px 7px;
+  }
+
+  /* ---------- passbook ---------- */
+  .passbook{flex:1 1 0; display:flex; flex-direction:column; overflow:hidden; min-height:0; position:relative}
+  .pb-head{background:var(--ink); color:#F7F5EF; padding:11px 18px 10px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap}
+  .pb-head .pb-title{font-family:"Noto Serif TC",serif; font-weight:900; font-size:21px; letter-spacing:.14em}
+  .pb-head .pb-sub{font-size:12.5px; color:var(--pale)}
+  /* 僅手機直式顯示的存摺明細切換鈕（桌機/橫向保持隱藏） */
+  .pb-ledger-btn{display:none}
+  .pb-body{padding:12px 18px 14px; display:flex; flex-direction:column; gap:10px; flex:1 1 0; min-height:0; overflow:hidden}
+  .pb-head,.quota-meter,.stats,.progress-row,.vs-row,.milestones,.coeff-note,.ledger-title{flex:none}
+  .quota-meter{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;background:#FFFBEB;border:1.5px solid var(--warn-line);border-radius:13px;padding:8px 12px;text-align:center}
+  .quota-meter .q-label{font-size:12.5px;color:var(--muted);font-weight:700}
+  .quota-meter .q-value{font-size:21px;font-weight:700;line-height:1.25}
+  .quota-meter .q-value small{font-size:12px;color:var(--muted);font-weight:500}
+  .quota-meter .remain .q-value{color:var(--green)}
+  .quota-meter .remain.low .q-value{color:var(--warn-ink)}
+  .quota-meter .remain.empty .q-value{color:var(--danger)}
+  .stats{display:grid; grid-template-columns:1fr 1fr 1.25fr; gap:10px}
+  .stat{background:#F0F4EC; border:1.5px solid var(--line); border-radius:13px; padding:8px 12px; text-align:center}
+  .stat .s-label{font-size:12.5px; color:var(--muted); font-weight:700}
+  .stat .s-value{font-size:29px; font-weight:700; line-height:1.2}
+  .stat .s-value small{font-size:14px; font-weight:500; color:var(--muted)}
+  .stat.points{background:var(--pale); border-color:var(--green)}
+  .stat.points .s-value{color:var(--ink); font-size:34px}
+  .stat .s-value.pop{animation:pop .3s ease}
+  @keyframes pop{40%{transform:scale(1.18)}}
+
+  .progress-row{display:flex; align-items:center; gap:11px}
+  .progress-track{flex:1; height:17px; background:#E7EDE2; border:1.5px solid var(--line); border-radius:999px; overflow:hidden; position:relative}
+  .progress-fill{height:100%; width:0%; background:var(--green); border-radius:999px; transition:width .45s ease}
+  .progress-mark{position:absolute; top:-2px; bottom:-2px; width:2.5px; background:var(--ink); opacity:.55; left:50%}
+  .progress-text{font-size:14px; font-weight:900; white-space:nowrap}
+  .progress-text .mono{font-size:16px}
+
+  .vs-row{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    border:1.5px dashed var(--line); border-radius:12px; padding:8px 13px; font-size:14px;
+  }
+  .vs-row .vs-title{font-weight:900}
+  .vs-row .rate{font-size:21px; font-weight:700; color:var(--muted)}
+  .vs-row .rate.up{color:var(--green)}
+  .vs-row .vs-note{font-size:12.5px; color:var(--muted)}
+
+  .milestones{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .milestone{
+    border:2px solid var(--line); border-radius:13px; padding:9px 13px; background:#FBFAF4;
+    display:flex; align-items:center; gap:10px; transition:all .3s;
+  }
+  .milestone .m-pts{font-size:22px; font-weight:700; white-space:nowrap}
+  .milestone .m-pts small{font-size:13px}
+  .milestone .m-name{font-size:14px; font-weight:700; line-height:1.35}
+  .milestone .m-state{font-size:12px; color:var(--muted); font-weight:700}
+  .milestone.done{background:var(--ink); border-color:var(--ink); color:#F7F5EF}
+  .milestone.done .m-state{color:#8FE3AE}
+  .milestone.just{animation:pop .45s ease}
+
+  /* 教學示意係數標註（純文字說明，不更動換算公式） */
+  .coeff-note{
+    font-size:12px; font-weight:700; color:var(--muted); text-align:center;
+    background:#F4F7F1; border:1px solid var(--line); border-radius:8px;
+    padding:4px 10px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+
+  .ledger-title{display:flex; align-items:baseline; gap:9px}
+  .ledger-title .l-name{font-weight:900; font-size:16px}
+  .ledger-title .l-hint{font-size:12.5px; color:var(--muted)}
+  .ledger{
+    flex:1 1 0; min-height:0; overflow-y:auto; border:1.5px solid var(--line); border-radius:13px;
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 41px, #E4EBDD 41px 42px),
+      #FFFDF8;
+    padding:5px 13px;
+  }
+  .ledger-empty{color:var(--muted); font-size:14px; padding:14px 2px; text-align:center}
+  .entry{
+    display:flex; align-items:center; gap:9px; height:42px; font-size:14.5px;
+    border-bottom:1px solid transparent; animation:slidein .3s ease;
+  }
+  @keyframes slidein{from{opacity:0; transform:translateY(-7px)}}
+  .entry .e-no{color:var(--muted); font-size:12.5px; width:30px; flex:none}
+  .entry .e-name{font-weight:700; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .entry .e-nums{font-size:13.5px; color:var(--muted); white-space:nowrap}
+  .entry .e-nums b{color:var(--green); font-size:15px}
+  .stamp-mini{
+    flex:none; font-size:12px; font-weight:900; letter-spacing:.08em;
+    border:2px solid var(--green); color:var(--green); border-radius:6px;
+    padding:2px 7px; transform:rotate(-4deg); background:rgba(22,163,74,.06);
+  }
+  .stamp-mini.audit{border-color:var(--danger); color:var(--danger); background:rgba(185,28,28,.05)}
+
+  .big-stamp{
+    position:absolute; right:26px; top:118px; z-index:5; pointer-events:none;
+    font-family:"Noto Serif TC",serif; font-weight:900; font-size:34px; letter-spacing:.16em;
+    color:var(--green); border:4px double var(--green); border-radius:12px;
+    padding:7px 16px 7px 20px; transform:rotate(-11deg) scale(2.1); opacity:0; visibility:hidden;
+    background:rgba(247,245,239,.72);
+  }
+  .big-stamp.audit{color:var(--danger); border-color:var(--danger)}
+  .big-stamp.hit{animation:stampin .95s ease forwards}
+  @keyframes stampin{
+    0%{opacity:0; visibility:visible; transform:rotate(-11deg) scale(2.1)}
+    18%{opacity:1; visibility:visible; transform:rotate(-11deg) scale(1)}
+    70%{opacity:1; visibility:visible; transform:rotate(-11deg) scale(1)}
+    100%{opacity:0; visibility:hidden; transform:rotate(-11deg) scale(1)}
+  }
+
+  /* ---------- overlay ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+    background:rgba(11,61,46,.55); padding:18px;
+  }
+  .overlay[hidden]{display:none}
+  .overlay-card{
+    background:var(--bg); border:2.5px solid var(--ink); border-radius:20px;
+    max-width:580px; width:100%; padding:26px 32px; text-align:center;
+    box-shadow:0 22px 60px rgba(11,61,46,.4); max-height:94dvh; overflow-y:auto;
+  }
+  .overlay-card h2{font-family:"Noto Serif TC",serif; font-weight:900; font-size:31px; margin:0 0 6px; letter-spacing:.05em}
+  .overlay-card .ov-sub{color:var(--muted); font-size:15px; margin:0 0 14px}
+  .overlay-card .ov-coeff{
+    font-size:12.5px; font-weight:700; color:var(--muted);
+    background:#F0F4EC; border:1px solid var(--line); border-radius:10px;
+    padding:6px 12px; margin:0 auto 16px; line-height:1.4;
+  }
+  .duration-picker{
+    display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;
+    margin:0 auto 14px;
+  }
+  .duration-picker .d-label{font-weight:900; font-size:15px}
+  .duration-group{display:flex; border:2px solid var(--ink); border-radius:13px; overflow:hidden}
+  .duration-btn{
+    border:none; background:var(--card); color:var(--ink); font-weight:900; font-size:16px;
+    padding:9px 20px; min-height:44px;
+  }
+  .duration-btn + .duration-btn{border-left:2px solid var(--ink)}
+  .duration-btn.selected{background:var(--ink); color:#F7F5EF}
+  .ov-btn{
+    background:var(--green); color:#fff; border:none; border-radius:14px;
+    font-size:20px; font-weight:900; padding:14px 46px; letter-spacing:.06em;
+  }
+  .ov-btn:hover{background:#128A3E}
+  .result-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:0 0 16px}
+  .result-grid .stat .s-value{font-size:26px}
+  .result-line{font-size:16.5px; font-weight:700; line-height:1.6; margin:0 0 16px}
+  .result-line .hl{color:var(--green); font-weight:900}
+  .result-line .hl-warn{color:var(--danger); font-weight:900}
+  .toast{
+    position:fixed; left:50%; bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translateX(-50%) translateY(16px); z-index:30; opacity:0; pointer-events:none;
+    background:var(--ink); color:#F7F5EF; font-weight:700; font-size:15px;
+    border-radius:12px; padding:11px 20px; transition:all .3s; max-width:92vw; text-align:center;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .leaf{position:fixed; top:-30px; z-index:25; pointer-events:none; border-radius:60% 0 60% 0}
+
+  @media (prefers-reduced-motion:reduce){
+    .fan-blades,.sun-rays,.airflow,.breeze,.action.period-ready,
+    .day-seg.seg-after.soon,.audit-banner.show,.comfort-banner.show,
+    body.comfort-locking .comfort-pill,
+    body.audit-prewarn .audit-prewarn-pill,
+    body.audit-prewarn .scene-card,
+    body.audit-prewarn .action{animation:none}
+    *{transition:none !important}
+  }
+
+  #rotateHint{display:none}
+
+  /* =====================================================================
+     手機直式版面（390x844 與 360x800，含真實瀏覽器網址列縮減後視窗高度）
+     核心修正：
+     1. #stage 改為 position:fixed; inset:0 鎖死可視範圍，完全不捲動。
+     2. .col 改用 display:contents，讓四個主區塊直接在 main 內縱向排列：
+        教室場景(彈性伸縮) → 溫度/舒適度 → 精簡存摺 → 4 顆操作按鈕(固定貼底)。
+        即使真實手機可視高度僅 ~640px，四個操作按鈕也永遠在最下方清晰可點、絕不被遮住。
+     3. 補回頂部「全螢幕」按鈕，360px/390px 單列對齊不換行。
+     ===================================================================== */
+  @media (orientation:portrait) and (max-width:600px){
+    html,body{height:100%; overflow:hidden}
+    #stage{
+      position:fixed; inset:0; width:auto; height:auto;
+      box-shadow:none;
+      padding-bottom:env(safe-area-inset-bottom,0px);
+    }
+    #rotateHint{display:none !important}
+
+    /* --- 頂部列：Row 1 標題+開始+全螢幕+重置；Row 2 遊戲時鐘+倒數計時 --- */
+    header{
+      flex-wrap:wrap; align-items:center; flex:none;
+      gap:0 4px;
+      padding:max(5px, env(safe-area-inset-top,0px)) 8px 5px;
+    }
+    header::after{
+      content:""; flex-basis:100%; height:0; order:2;
+    }
+    header h1{order:0; font-size:15.5px; letter-spacing:.01em; line-height:1.15}
+    header .sub,.head-spacer{display:none}
+    .head-btn{
+      order:1; min-height:34px; padding:0 8px; font-size:12.5px;
+      border-radius:9px; white-space:nowrap; border-width:1.5px;
+    }
+    #startBtn{margin-left:auto}
+    #fullscreenBtn{display:inline-flex; align-items:center; justify-content:center}
+    .clock{
+      order:3; margin-top:4px; padding:2px 7px; gap:5px;
+      border-width:1.5px; border-radius:9px; min-height:27px;
+    }
+    .clock .value{font-size:15px; line-height:1.1}
+    .period-pill{font-size:10.5px; padding:2px 6px; letter-spacing:.02em}
+    .timer{
+      order:4; margin-top:4px; margin-left:auto; padding:2px 8px; gap:3px;
+      border-width:1.5px; border-radius:9px; min-height:27px; align-items:baseline;
+    }
+    .timer .value{font-size:16px; line-height:1.1}
+    .timer .unit{font-size:10px}
+
+    /* --- 精簡課表進度條：保留 16:00 放學標籤以預判關冷氣窗口 --- */
+    .schedule-bar{
+      display:flex; align-items:center; gap:6px;
+      padding:4px 8px 2px; background:var(--bg); flex:none;
+    }
+    .week-progress{font-size:10.5px; gap:4px}
+    .week-dots{gap:3px}
+    .week-dots i{width:6.5px; height:6.5px; border-width:1.5px}
+    .day-timeline{height:22px; border-radius:7px; border-width:1.5px}
+    .day-seg{font-size:9.5px; border-radius:5px; line-height:1.05}
+    .day-seg b{display:none}
+    .day-seg.seg-after b{display:block; font-size:8px; line-height:1; letter-spacing:-.02em}
+    .day-seg.active{box-shadow:inset 0 0 0 2px var(--green)}
+    .day-seg.seg-lunch.active{box-shadow:inset 0 0 0 2px var(--warn-line)}
+    .day-seg.seg-after.active{box-shadow:inset 0 0 0 2px #EA580C}
+    .time-marker{top:-3px; bottom:-3px; width:3px}
+
+    /* --- 主容器：展平 .col 讓四區塊單一縱列排版，按鈕固定在最底不溢位 --- */
+    main{
+      flex:1 1 0; min-height:0; overflow:hidden;
+      display:flex; flex-direction:column; gap:5px;
+      padding:4px 8px 6px; grid-template-rows:none;
+    }
+    .col{display:contents}
+
+    /* 1) 教室場景：彈性吸收剩餘高度，確保下方按鈕永遠不被擠出畫面 */
+    .scene-card{
+      order:1; flex:1 1 0; min-height:76px; border-radius:12px;
+      background:
+        linear-gradient(#E9F0E4, #E9F0E4) top / 100% 24px no-repeat,
+        linear-gradient(to bottom, #E9F0E4 0%, #E9F0E4 78.2%, #B99B72 78.2%, #B99B72 80%, #D8C3A5 80%, #D8C3A5 100%) 0 24px / 100% calc(100% - 24px) no-repeat;
+    }
+    .scene-card svg{top:24px; height:calc(100% - 24px)}
+    .scene-badge{
+      top:3px; left:6px; height:18px; padding:0 7px;
+      font-size:10.5px; line-height:1;
+      display:inline-flex; align-items:center;
+    }
+    .setpoint-chip{
+      top:3px; right:6px; height:18px; padding:0 7px;
+      border-width:1.5px; border-radius:999px;
+      display:inline-flex; align-items:center; gap:4px; line-height:1;
+    }
+    .setpoint-chip .sp-label{font-size:9.5px; letter-spacing:.02em; white-space:nowrap}
+    .setpoint-chip .sp-value{font-size:12px; line-height:1; white-space:nowrap}
+    .setpoint-chip .sp-value small{font-size:9.5px}
+    .setpoint-chip.off .sp-value{font-size:10.5px; padding:0}
+
+    /* 場景內橫幅（精簡高度，收納在教室卡片中不遮擋按鈕） */
+    .period-banner,.audit-banner,.comfort-banner{
+      top:calc(50% + 10px);
+      width:calc(100% - 14px);
+      padding:5px 10px 6px; border-width:2px; border-radius:11px;
+    }
+    .period-banner .p-title,.audit-banner .a-title,.comfort-banner .c-title{font-size:15px; letter-spacing:.04em; line-height:1.15}
+    .audit-banner .a-title .mono{font-size:17px}
+    .period-banner .p-text,.audit-banner .a-text,.comfort-banner .c-text{font-size:11px; margin-top:1px}
+    .audit-track{height:5px; margin-top:4px}
+    .audit-prewarn-pill{bottom:4px; padding:2px 10px; font-size:11px; border-width:2px}
+
+    /* 2) 教室溫度 + 即時舒適度：緊湊單列不撐高 */
+    .temp-card{order:2; flex:none; padding:5px 9px 5px; border-radius:12px}
+    .temp-top{display:flex; align-items:center; flex-wrap:wrap; gap:2px 5px}
+    .temp-top .t-label{order:1; font-size:11px; white-space:nowrap}
+    .temp-top .t-label-opt{display:none}
+    .temp-value{order:2; font-size:18px; white-space:nowrap}
+    .temp-value small{font-size:10px}
+    .comfort-pill{order:3; font-size:10px; padding:1.5px 6px; border-width:1.5px}
+    .comfort-pill b{font-size:11px}
+    .comfort-pill small{font-size:9px}
+    .comfort-pill .c-full{display:none}
+    .comfort-pill .c-short{display:inline}
+    .temp-trend{order:4; margin-left:auto; font-size:10px; padding:1.5px 6px; white-space:nowrap}
+    .heat-pill{
+      order:5; flex:1 0 100%; text-align:center;
+      font-size:10.5px; padding:1.5px 7px; border-width:1.5px;
+      margin-top:2px; line-height:1.15;
+    }
+    .temp-bar-wrap{margin-top:4px}
+    .temp-bar{height:9px}
+    .temp-needle{top:-3.5px; bottom:-3.5px; width:3px}
+    .temp-floor-mark,.temp-hot-mark{top:-2.5px; bottom:-2.5px; width:2px; margin-left:-1px}
+    .temp-scale{height:12px; font-size:9.5px; margin-top:2px}
+
+    /* 3) 精簡減碳存摺：高度壓縮至 ~190px，但關鍵數字全部大字清晰呈現 */
+    .passbook{order:3; flex:none; border-radius:12px}
+    .pb-head{
+      padding:3px 9px; gap:6px; flex-wrap:nowrap; align-items:center;
+      min-height:26px;
+    }
+    .pb-head .pb-title{font-size:14px; letter-spacing:.08em; white-space:nowrap}
+    .pb-head .pb-sub{font-size:10.5px; white-space:nowrap}
+    .pb-ledger-btn{
+      display:inline-flex; align-items:center; justify-content:center; gap:3px;
+      margin-left:auto; min-height:22px; padding:1px 8px;
+      font-size:10.5px; font-weight:900; color:#F7F5EF;
+      background:rgba(247,245,239,.14); border:1.5px solid rgba(220,232,221,.55);
+      border-radius:999px; white-space:nowrap;
+    }
+    .pb-ledger-btn.active{background:var(--green); border-color:var(--green); color:#fff}
+    .pb-body{padding:4px 7px 4px; gap:4px; flex:none; overflow:hidden}
+
+    .quota-meter{gap:4px; padding:3px 4px; border-radius:9px}
+    .quota-meter > div{min-width:0}
+    .quota-meter .q-label{font-size:9.5px; line-height:1.1; white-space:nowrap}
+    .quota-meter .q-value{font-size:17px; line-height:1.08; white-space:nowrap; margin-top:1px}
+    .quota-meter .q-value small{
+      display:block; font-size:9.2px; line-height:1.1; margin-top:1px;
+      color:var(--muted); font-weight:700;
+    }
+
+    .stats{grid-template-columns:.9fr .9fr 1.38fr; gap:4px}
+    .stat{padding:3px 3px; border-radius:9px; min-width:0}
+    .stat .s-label{font-size:9.5px; line-height:1.1; white-space:nowrap}
+    .stat .s-value{font-size:18px; line-height:1.08; white-space:nowrap; margin-top:1px}
+    .stat.points .s-value{font-size:21px; line-height:1.05}
+    .stat .s-value small{
+      display:block; font-size:9.2px; line-height:1.1; margin-top:1px;
+      font-weight:700;
+    }
+
+    .progress-row{gap:6px; align-items:center}
+    .progress-track{height:10px}
+    .progress-text{font-size:11px}
+    .progress-text .mono{font-size:12px}
+
+    /* 手機直式精簡隱藏上月對照列（結算視窗仍完整呈現），讓出高度給四顆操作按鈕 */
+    .vs-row{display:none}
+
+    .milestones{gap:4px}
+    .milestone{padding:3px 6px; gap:5px; border-radius:9px; border-width:1.5px; min-width:0}
+    .milestone .m-pts{font-size:14.5px; line-height:1; text-align:center; min-width:22px; flex:none}
+    .milestone .m-pts small{display:block; font-size:8.8px; margin-top:1px}
+    .milestone > span:last-child{min-width:0; line-height:1.1}
+    .milestone .m-name{font-size:10px; line-height:1.12}
+    .milestone .m-state{font-size:9px; line-height:1.1}
+
+    .coeff-note{
+      font-size:9.2px; padding:1.5px 5px; border-radius:6px; line-height:1.15;
+    }
+
+    /* 登記明細切換：維持與存摺相同高度，切換不擠壓下方按鈕 */
+    .ledger-title,.ledger{display:none}
+    .passbook.show-ledger .quota-meter,
+    .passbook.show-ledger .stats,
+    .passbook.show-ledger .progress-row,
+    .passbook.show-ledger .milestones,
+    .passbook.show-ledger .coeff-note{display:none}
+    .passbook.show-ledger .pb-body{height:164px; overflow:hidden}
+    .passbook.show-ledger .ledger-title{display:flex; align-items:baseline; gap:6px}
+    .passbook.show-ledger .ledger-title .l-name{font-size:12px}
+    .passbook.show-ledger .ledger{
+      display:block; flex:1 1 0; min-height:0; overflow-y:auto;
+      padding:3px 8px; border-radius:9px; background:#FFFDF8;
+    }
+    .passbook.show-ledger .ledger-empty{font-size:12px; padding:10px 2px}
+    .passbook.show-ledger .entry{
+      flex-wrap:wrap; height:auto; min-height:34px; padding:4px 0;
+      gap:3px 6px; font-size:11.5px; border-bottom:1px solid #E4EBDD;
+    }
+    .passbook.show-ledger .entry .e-no{display:none}
+    .passbook.show-ledger .entry .e-name{flex:1 1 100%; white-space:normal; font-size:11.5px; line-height:1.2}
+    .passbook.show-ledger .entry .e-nums{font-size:11px}
+    .passbook.show-ledger .entry .e-nums b{font-size:11.5px}
+    .passbook.show-ledger .stamp-mini{font-size:9.5px; padding:1px 5px; margin-left:auto}
+
+    .big-stamp{top:34px; right:10px; font-size:20px; padding:4px 10px 4px 13px}
+
+    /* 4) 四顆操作按鈕固定在畫面最底部（order:4, flex:none），大按鈕好點不裁切 */
+    .actions{
+      order:4; flex:none; position:relative; z-index:4;
+      grid-template-columns:1fr 1fr; gap:6px;
+    }
+    .action{
+      display:grid;
+      grid-template-columns:26px minmax(0, 1fr);
+      grid-template-rows:auto auto;
+      column-gap:6px; row-gap:2px;
+      align-items:center; align-content:center;
+      min-height:58px; min-width:0;
+      padding:5px 7px; border-radius:12px;
+      box-shadow:0 2px 0 rgba(11,61,46,.1);
+    }
+    .action:active:not(:disabled){transform:translateY(1px) scale(.985); box-shadow:none}
+    .action:disabled{opacity:.58}
+    .action.locked{opacity:.72}
+    .action .icon{
+      grid-column:1; grid-row:1;
+      width:26px; height:26px; border-radius:7px;
+    }
+    .action .icon svg{width:17px; height:17px}
+    .action > span:not(.icon):not(.key){display:contents}
+    .action > span:not(.icon):not(.key) br{display:none}
+    .action .a-name{
+      grid-column:2; grid-row:1;
+      font-size:13.2px; line-height:1.15; white-space:nowrap; min-width:0;
+    }
+    .action .a-sub{
+      grid-column:1 / -1; grid-row:2;
+      font-size:10.5px; line-height:1.18; margin-top:0;
+      white-space:normal; max-width:none; overflow:visible; text-overflow:clip;
+    }
+    .action .key{display:none}
+
+    /* --- 開始 / 結算視窗 --- */
+    .overlay{padding:14px}
+    .overlay-card{padding:20px 16px; border-radius:18px}
+    .overlay-card h2{font-size:26px}
+    .overlay-card .ov-sub{font-size:14px; margin-bottom:12px}
+    .overlay-card .ov-coeff{font-size:11.5px; padding:5px 10px; margin-bottom:13px}
+    .duration-picker{margin-bottom:12px}
+    .duration-btn{min-height:46px; padding:8px 17px; font-size:15.5px}
+    .ov-btn{min-height:48px; font-size:19px; padding:12px 42px}
+    .result-grid{gap:6px; margin-bottom:12px}
+    .result-grid .stat .s-value{font-size:22px}
+    .result-grid .stat .s-value small{display:block; font-size:10.5px; margin-top:1px}
+    .result-line{font-size:14.5px; margin-bottom:12px}
+
+    /* Toast 顯示在頂部教室區，避免遮蓋底部操作按鈕 */
+    .toast{
+      top:calc(max(5px, env(safe-area-inset-top,0px)) + 74px);
+      bottom:auto;
+      transform:translateX(-50%) translateY(-10px);
+      font-size:12.5px; padding:7px 13px;
+    }
+    .toast.show{transform:translateX(-50%) translateY(0)}
+  }
+
+  /* 390px 寬度微調字級與按鈕視覺空間 */
+  @media (orientation:portrait) and (min-width:380px) and (max-width:600px){
+    header h1{font-size:17px}
+    .head-btn{padding:0 10px; font-size:13px}
+    .clock .value{font-size:16px}
+    .timer .value{font-size:17px}
+    .temp-top .t-label{font-size:12px}
+    .temp-value{font-size:19.5px}
+    .comfort-pill{font-size:10.5px; padding:2px 7px}
+    .comfort-pill b{font-size:11.5px}
+    .action .a-name{font-size:14px}
+    .action .a-sub{font-size:11px}
+    .quota-meter .q-value{font-size:18.5px}
+    .quota-meter .q-value small{font-size:9.8px}
+    .stat .s-label{font-size:10px}
+    .stat .s-value{font-size:19.5px}
+    .stat.points .s-value{font-size:22.5px}
+    .stat .s-value small{font-size:9.8px}
+    .milestone .m-name{font-size:10.6px}
+    .milestone .m-state{font-size:9.5px}
+    .coeff-note{font-size:9.8px}
+  }
+  /* 較高可視視窗（如 390x844 全螢幕 / PWA）：適度放大操作按鈕與間距 */
+  @media (orientation:portrait) and (max-width:600px) and (min-height:760px){
+    main{gap:6px; padding:5px 9px 8px}
+    .action{min-height:66px; padding:6px 8px}
+    .pb-body{padding:5px 8px 5px; gap:5px}
+    .quota-meter{padding:4px 5px}
+    .stat{padding:4px 4px}
+    .milestone{padding:4px 7px}
+    .passbook.show-ledger .pb-body{height:178px}
+  }
+
+  /* 橫向小手機（844x390、800x360 及含瀏覽器工具列縮減後視窗）：
+     1. header 與雙欄高度重新精算，即使可視高度僅 ~310px 或有底部安全區 21px，
+        左側四顆操作按鈕與右側存摺全部內容仍一屏完整可見、無裁切不捲動。
+     2. 存摺關鍵數字改為「數字放大、單位換行」堆疊，避免溢位與行高暴增。
+     3. Toast 移至右上角存摺標題列空白區（pointer-events:none），絕不遮擋放學按鈕。 */
+  @media (orientation:landscape) and (max-width:980px) and (max-height:500px){
+    html,body{height:100%; overflow:hidden}
+    #stage{
+      position:fixed; inset:0; width:auto; height:auto;
+      box-shadow:none; background:var(--bg);
+    }
+
+    /* 頂部列：單列緊湊約 36px，保留安全區（瀏海／動態島）與全螢幕按鈕 */
+    header{
+      flex:none; flex-wrap:nowrap; align-items:center; gap:5px; min-height:0;
+      padding:max(3px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 3px max(10px, env(safe-area-inset-left, 0px));
+    }
+    header h1{font-size:15.5px; line-height:1.15; letter-spacing:.02em}
+    header .sub{display:none}
+    .head-spacer{flex:1; min-width:4px}
+    .clock{padding:1px 7px; gap:5px; border-width:1.5px; border-radius:8px}
+    .clock .value{font-size:15.5px; line-height:1.15}
+    .period-pill{font-size:10.5px; padding:1.5px 6px; letter-spacing:.02em}
+    .timer{padding:1px 7px; gap:3px; border-width:1.5px; border-radius:8px; align-items:baseline}
+    .timer .value{font-size:16.5px; line-height:1.15}
+    .timer .unit{font-size:10px}
+    .head-btn{
+      min-height:30px; padding:0 9px; font-size:12px;
+      border-width:1.5px; border-radius:8px; white-space:nowrap;
+      display:inline-flex; align-items:center; justify-content:center;
+    }
+    .schedule-bar{display:none}
+
+    /* 主容器：留出左右瀏海與底部 Home Bar 安全區 */
+    main{
+      flex:1 1 0; min-height:0; overflow:hidden;
+      max-width:none; width:100%; margin:0;
+      display:grid;
+      grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+      grid-template-rows:minmax(0,1fr);
+      gap:8px;
+      padding:4px max(8px, env(safe-area-inset-right, 0px)) max(5px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    }
+    .col{display:flex; flex-direction:column; gap:5px; height:100%; min-height:0; min-width:0; overflow:hidden}
+
+    /* 左欄 1：教室場景（搭配 xMidYMid meet 與無縫背景，縮小時也不裁切冷氣與課桌） */
+    .scene-card{
+      flex:1 1 0; min-height:58px; border-radius:12px;
+      background:
+        linear-gradient(#E9F0E4, #E9F0E4) top / 100% 24px no-repeat,
+        linear-gradient(to bottom, #E9F0E4 0%, #E9F0E4 78.2%, #B99B72 78.2%, #B99B72 80%, #D8C3A5 80%, #D8C3A5 100%) 0 24px / 100% calc(100% - 24px) no-repeat;
+    }
+    .scene-card svg{top:24px; height:calc(100% - 24px)}
+    .scene-badge{
+      top:3px; left:6px; height:18px; padding:0 7px;
+      font-size:10.5px; line-height:1;
+      display:inline-flex; align-items:center;
+    }
+    .setpoint-chip{
+      top:3px; right:6px; height:18px; padding:0 7px;
+      border-width:1.5px; border-radius:999px;
+      display:inline-flex; align-items:center; gap:4px; line-height:1;
+    }
+    .setpoint-chip .sp-label{font-size:9.5px; letter-spacing:.02em; white-space:nowrap}
+    .setpoint-chip .sp-value{font-size:12px; line-height:1; white-space:nowrap}
+    .setpoint-chip .sp-value small{font-size:9.5px}
+    .setpoint-chip.off .sp-value{font-size:10.5px; padding:0}
+
+    /* 時段提示與抽查橫幅錨定於教室畫面中，不擋操作按鈕 */
+    .period-banner,.audit-banner,.comfort-banner{
+      top:calc(50% + 10px);
+      width:min(340px, calc(100% - 14px));
+      padding:4px 10px 5px; border-width:2px; border-radius:11px;
+    }
+    .period-banner .p-title,.audit-banner .a-title,.comfort-banner .c-title{font-size:14.5px; letter-spacing:.04em; line-height:1.15}
+    .audit-banner .a-title .mono{font-size:16.5px}
+    .period-banner .p-text,.audit-banner .a-text,.comfort-banner .c-text{font-size:11px; margin-top:1px}
+    .audit-track{height:5px; margin-top:4px}
+    .audit-prewarn-pill{bottom:3px; padding:1.5px 9px; font-size:10.5px; border-width:1.5px}
+
+    /* 左欄 2：溫度與即時舒適度（超過 28°C 警訊獨立換列，不擠壓右側趨勢標籤） */
+    .temp-card{flex:none; padding:4px 9px 5px; border-radius:11px}
+    .temp-top{display:flex; align-items:center; gap:2px 5px; flex-wrap:wrap}
+    .temp-top .t-label{order:1; font-size:11.5px; white-space:nowrap}
+    .temp-top .t-label-opt{display:none}
+    .temp-value{order:2; font-size:18px; white-space:nowrap}
+    .temp-value small{font-size:10px}
+    .comfort-pill{order:3; font-size:10px; padding:1.5px 6px; border-width:1.5px}
+    .comfort-pill b{font-size:11px}
+    .comfort-pill small{font-size:9px}
+    .comfort-pill .c-full{display:none}
+    .comfort-pill .c-short{display:inline}
+    .temp-trend{order:4; margin-left:auto; font-size:10px; padding:1.5px 6px; white-space:nowrap}
+    .heat-pill{
+      order:5; flex:1 0 100%; text-align:center;
+      font-size:10px; padding:1px 6px; border-width:1.5px;
+      margin-top:1px; line-height:1.15;
+    }
+    .temp-bar-wrap{margin-top:3px}
+    .temp-bar{height:8px}
+    .temp-needle{top:-3px; bottom:-3px; width:3px}
+    .temp-floor-mark,.temp-hot-mark{top:-2.5px; bottom:-2.5px; width:2px; margin-left:-1px}
+    .temp-scale{height:12px; font-size:9.5px; margin-top:2px}
+
+    /* 左欄 3：四顆操作按鈕（flex:none 固定於底部，2 列網格讓副標滿寬不截斷） */
+    .actions{flex:none; grid-template-columns:1fr 1fr; gap:5px}
+    .action{
+      display:grid;
+      grid-template-columns:24px minmax(0, 1fr);
+      grid-template-rows:auto auto;
+      column-gap:6px; row-gap:1px;
+      align-items:center; align-content:center;
+      min-height:48px; min-width:0;
+      padding:4px 7px; border-radius:11px;
+      box-shadow:0 2px 0 rgba(11,61,46,.1);
+    }
+    .action:active:not(:disabled){transform:translateY(1px) scale(.985); box-shadow:none}
+    .action:disabled{opacity:.58}
+    .action.locked{opacity:.72}
+    .action .icon{grid-column:1; grid-row:1; width:24px; height:24px; border-radius:7px}
+    .action .icon svg{width:16px; height:16px}
+    .action > span:not(.icon):not(.key){display:contents}
+    .action > span:not(.icon):not(.key) br{display:none}
+    .action .a-name{
+      grid-column:2; grid-row:1;
+      font-size:13px; line-height:1.15; white-space:nowrap; min-width:0;
+    }
+    .action .a-sub{
+      grid-column:1 / -1; grid-row:2;
+      font-size:10px; line-height:1.15; margin-top:0;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .action .key{display:none}
+
+    /* 右欄：減碳存摺（總內容高約 225px，任何橫向手機高度皆完整顯示零裁切） */
+    .passbook{flex:1 1 0; min-height:0; border-radius:12px}
+    .pb-head{
+      flex:none; padding:3px 9px; min-height:24px; gap:6px;
+      flex-wrap:nowrap; align-items:center;
+    }
+    .pb-head .pb-title{font-size:13.5px; letter-spacing:.08em; line-height:1.2; white-space:nowrap}
+    .pb-head .pb-sub{font-size:10px; white-space:nowrap}
+    .pb-body{flex:1 1 0; min-height:0; padding:4px 6px 4px; gap:4px; overflow:hidden}
+
+    .quota-meter{gap:4px; padding:3px 4px; border-radius:9px; border-width:1.5px}
+    .quota-meter > div{min-width:0}
+    .quota-meter .q-label{font-size:9.5px; line-height:1.1; white-space:nowrap}
+    .quota-meter .q-value{font-size:16.5px; line-height:1.08; white-space:nowrap; margin-top:1px}
+    .quota-meter .q-value small{
+      display:block; font-size:9.2px; line-height:1.1; margin-top:1px;
+      color:var(--muted); font-weight:700;
+    }
+
+    .stats{grid-template-columns:.9fr .9fr 1.38fr; gap:4px}
+    .stat{padding:3px 3px; border-radius:9px; border-width:1.5px; min-width:0}
+    .stat .s-label{font-size:9.5px; line-height:1.1; white-space:nowrap}
+    .stat .s-value{font-size:17.5px; line-height:1.08; white-space:nowrap; margin-top:1px}
+    .stat.points .s-value{font-size:20px; line-height:1.05}
+    .stat .s-value small{
+      display:block; font-size:9.2px; line-height:1.1; margin-top:1px;
+      font-weight:700;
+    }
+
+    .progress-row{gap:6px; align-items:center}
+    .progress-track{height:10px}
+    .progress-text{font-size:11px; line-height:1.1}
+    .progress-text .mono{font-size:12px}
+
+    .vs-row,.ledger-title,.ledger{display:none}
+
+    .milestones{gap:4px}
+    .milestone{padding:3px 6px; gap:5px; border-radius:9px; border-width:1.5px; min-width:0}
+    .milestone .m-pts{font-size:14.5px; line-height:1; text-align:center; min-width:22px; flex:none}
+    .milestone .m-pts small{display:block; font-size:8.8px; margin-top:1px}
+    .milestone > span:last-child{min-width:0; line-height:1.12}
+    .milestone .m-name{white-space:normal; font-size:9.8px; line-height:1.15}
+    .milestone .m-state{font-size:9px; line-height:1.1}
+
+    .coeff-note{
+      margin-top:auto;
+      font-size:9px; padding:2px 5px; border-radius:6px; line-height:1.15;
+    }
+    .big-stamp{top:30px; right:10px; font-size:20px; padding:4px 10px 4px 13px}
+
+    /* 開始 / 結算視窗：適配橫向高度，避免需捲動才能按開始 */
+    .overlay{
+      padding:8px max(12px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    }
+    .overlay-card{max-width:520px; padding:12px 20px; border-radius:16px; max-height:calc(100dvh - 16px)}
+    .overlay-card h2{font-size:22px; margin-bottom:3px}
+    .overlay-card .ov-sub{font-size:12.5px; margin-bottom:7px}
+    .overlay-card .ov-coeff{font-size:10.5px; padding:4px 9px; margin-bottom:8px; line-height:1.3}
+    .duration-picker{margin-bottom:8px}
+    .duration-btn{min-height:38px; padding:5px 15px; font-size:14px}
+    .ov-btn{min-height:42px; font-size:17px; padding:9px 36px}
+    .result-grid{gap:6px; margin-bottom:8px}
+    .result-grid .stat .s-value{font-size:19px}
+    .result-grid .stat .s-value small{display:block; font-size:9.5px; margin-top:1px}
+    .result-line{font-size:13px; line-height:1.4; margin-bottom:8px}
+
+    /* Toast 移至右上角存摺標題列空白處，絕不遮蓋底部「放學確實關冷氣」等按鈕 */
+    .toast{
+      top:calc(max(3px, env(safe-area-inset-top, 0px)) + 39px);
+      bottom:auto; left:auto;
+      right:max(10px, env(safe-area-inset-right, 0px));
+      transform:translateY(-6px);
+      max-width:min(310px, 42vw);
+      font-size:11px; line-height:1.25;
+      padding:3px 10px; border-radius:8px;
+      border:1.5px solid #8FE3AE;
+      background:rgba(11,61,46,.95);
+      box-shadow:0 6px 16px rgba(11,61,46,.35);
+      text-align:right;
+      pointer-events:none;
+    }
+    .toast.show{transform:translateY(0)}
+  }
+
+  /* 較高橫向視窗（如 844x390、800x360）：適度放大按鈕與存摺數字提升閱讀舒適度 */
+  @media (orientation:landscape) and (max-width:980px) and (min-height:360px) and (max-height:500px){
+    .action{min-height:54px; padding:5px 8px}
+    .action .a-name{font-size:13.5px}
+    .action .a-sub{font-size:10.5px}
+    .pb-head{min-height:26px; padding:4px 10px}
+    .pb-body{padding:6px 8px 6px; gap:6px}
+    .quota-meter{padding:5px 5px}
+    .quota-meter .q-value{font-size:18px}
+    .quota-meter .q-value small{font-size:9.6px}
+    .stat{padding:5px 4px}
+    .stat .s-value{font-size:19.5px}
+    .stat.points .s-value{font-size:22.5px}
+    .stat .s-value small{font-size:9.6px}
+    .progress-track{height:11px}
+    .milestone{padding:5px 7px}
+    .milestone .m-name{font-size:10.5px}
+    .milestone .m-state{font-size:9.5px}
+    .coeff-note{font-size:9.6px; padding:2.5px 6px}
+  }
+</style>
+</head>
+<body>
+<div id="rotateHint" role="alert"><div class="rh-icon">↻</div><div class="rh-title">請橫放手機</div><div class="rh-sub">橫向畫面才能完整遊玩</div></div>
+<div id="stage">
+<header>
+  <h1>減碳存摺小遊戲<span class="version-tag">V16</span></h1>
+  <span class="sub" id="headSub">一局一週・60 秒</span>
+  <div class="head-spacer"></div>
+  <div class="clock" id="clockBox" data-period="class" aria-label="遊戲內時間">
+    <span class="value mono" id="clockValue">週一 08:00</span>
+    <span class="period-pill" id="periodPill">上課時間</span>
+  </div>
+  <div class="timer" id="timerBox" aria-live="off">
+    <span class="value mono" id="timerValue">60</span>
+    <span class="unit">秒</span>
+  </div>
+  <button class="head-btn primary" id="startBtn" type="button">開始遊戲</button>
+  <button class="head-btn" id="fullscreenBtn" type="button">全螢幕</button>
+  <button class="head-btn" id="resetBtn" type="button">重置</button>
+</header>
+
+<div class="schedule-bar" aria-label="本週課表時間軸">
+  <div class="week-progress">
+    <span id="weekLabel">本週・週一</span>
+    <span class="week-dots" id="weekDots" aria-hidden="true"><i class="on current"></i><i></i><i></i><i></i><i></i></span>
+  </div>
+  <div class="day-timeline" id="dayTimeline">
+    <div class="day-seg active" style="flex:30"><b class="mono">08:00</b><span>上課</span></div>
+    <div class="day-seg seg-lunch" style="flex:25"><b class="mono">12:00</b><span>午休</span></div>
+    <div class="day-seg" style="flex:25"><b class="mono">13:00</b><span>上課</span></div>
+    <div class="day-seg seg-after" id="segAfter" style="flex:20"><b class="mono">16:00</b><span id="segAfterLabel">放學</span></div>
+    <div class="time-marker" id="timeMarker"></div>
+  </div>
+</div>
+
+<main>
+  <!-- 左（手機直式自動展平：場景 → 溫度 → 存摺 → 按鈕貼底） -->
+  <section class="col" aria-label="教室與省電行動">
+    <div class="card scene-card" id="sceneCard">
+      <span class="scene-badge" id="sceneBadge">教室 27.5°C</span>
+      <div class="setpoint-chip" id="setpointChip"><div class="sp-label" id="setpointLabel">冷氣設定</div><div class="sp-value mono"><span id="setpointValue">26</span><small id="setpointUnit"> °C</small></div></div>
+
+      <!-- 時段提示、抽查預警與抽查橫幅均錨定於教室畫面內，絕不遮擋按鈕 -->
+      <div class="period-banner" id="periodBanner" role="status" aria-live="polite">
+        <div class="p-title" id="periodTitle">週一 12:00・午休時間</div>
+        <div class="p-text" id="periodText"></div>
+      </div>
+
+      <div class="comfort-banner" id="comfortBanner" role="alert" aria-live="assertive">
+        <div class="c-title" id="comfortBannerTitle">同學反映悶熱・影響學習！</div>
+        <div class="c-text" id="comfortBannerText">健康底線介入：強制冷氣 26°C，降至 ≤28°C 且舒適 ≥75% 解除</div>
+      </div>
+
+      <div class="audit-prewarn-pill" id="auditPrewarn" role="status" aria-live="polite">⚠ 即將定期抽查・請停手</div>
+
+      <div class="audit-banner" id="auditBanner" role="alert" aria-live="assertive">
+        <div class="a-title">定期抽查中 <span class="mono" id="auditCount">3.0</span> 秒</div>
+        <div class="a-text">核對中・不要操作</div>
+        <div class="audit-track"><div class="audit-bar" id="auditBar"></div></div>
+      </div>
+
+      <svg id="sceneSvg" viewBox="0 0 640 330" preserveAspectRatio="xMidYMid slice" role="img" aria-label="教室示意圖：冷氣、窗戶與課桌椅">
+        <rect x="0" y="0" width="640" height="262" fill="#E9F0E4"/>
+        <rect x="0" y="262" width="640" height="68" fill="#D8C3A5"/>
+        <rect x="0" y="258" width="640" height="6" fill="#B99B72"/>
+        <!-- 窗戶：推拉窗，右片固定、左片可滑動 -->
+        <g>
+          <rect x="452" y="34" width="156" height="168" rx="6" fill="#EFE6D8" stroke="#0B3D2E" stroke-width="4"/>
+          <rect x="460" y="42" width="140" height="152" fill="#FDF6DC"/>
+          <g transform="translate(566,76)">
+            <g class="sun-rays" stroke="#F59E0B" stroke-width="4" stroke-linecap="round">
+              <line x1="0" y1="-34" x2="0" y2="-25"/><line x1="0" y1="25" x2="0" y2="34"/>
+              <line x1="-34" y1="0" x2="-25" y2="0"/><line x1="25" y1="0" x2="34" y2="0"/>
+              <line x1="-24" y1="-24" x2="-18" y2="-18"/><line x1="18" y1="18" x2="24" y2="24"/>
+              <line x1="24" y1="-24" x2="18" y2="-18"/><line x1="-18" y1="18" x2="-24" y2="24"/>
+            </g>
+            <circle r="19" fill="#FBBF24" stroke="#F59E0B" stroke-width="3"/>
+          </g>
+          <path d="M460 194 q34 -34 70 -18 q36 -22 70 4 v14 h-140 z" fill="#A9C6AE"/>
+          <ellipse cx="492" cy="66" rx="22" ry="9" fill="#FFFFFF" opacity=".85"/>
+          <ellipse cx="508" cy="60" rx="15" ry="8" fill="#FFFFFF" opacity=".85"/>
+          <g stroke="#8FAF97" stroke-width="2.5">
+            <line x1="458" y1="39" x2="602" y2="39"/><line x1="458" y1="44" x2="602" y2="44"/>
+            <line x1="458" y1="192" x2="602" y2="192"/><line x1="458" y1="197" x2="602" y2="197"/>
+          </g>
+          <!-- 左片：可滑動窗扇 -->
+          <g id="windowPane">
+            <rect x="460" y="44" width="72" height="148" fill="rgba(167,216,190,.45)" stroke="#0B3D2E" stroke-width="5"/>
+            <rect x="467" y="51" width="58" height="134" fill="none" stroke="#0B3D2E" stroke-width="2" opacity=".65"/>
+            <line x1="460" y1="118" x2="532" y2="118" stroke="#0B3D2E" stroke-width="4"/>
+            <g stroke="#FFFFFF" stroke-linecap="round" opacity=".5">
+              <line x1="478" y1="176" x2="510" y2="72" stroke-width="7"/>
+              <line x1="494" y1="180" x2="518" y2="98" stroke-width="4"/>
+            </g>
+            <rect x="518" y="94" width="9" height="48" rx="4.5" fill="#0B3D2E"/>
+            <rect x="521" y="102" width="3" height="32" rx="1.5" fill="#8FE3AE"/>
+            <circle cx="476" cy="194" r="4" fill="#5B7268"/><circle cx="516" cy="194" r="4" fill="#5B7268"/>
+          </g>
+          <!-- 右片：固定窗扇 -->
+          <g id="windowFixedPane">
+            <rect x="528" y="44" width="72" height="148" fill="rgba(191,227,200,.38)" stroke="#0B3D2E" stroke-width="5"/>
+            <rect x="535" y="51" width="58" height="134" fill="none" stroke="#0B3D2E" stroke-width="2" opacity=".65"/>
+            <line x1="528" y1="118" x2="600" y2="118" stroke="#0B3D2E" stroke-width="4"/>
+            <g stroke="#FFFFFF" stroke-linecap="round" opacity=".5">
+              <line x1="548" y1="176" x2="580" y2="72" stroke-width="7"/>
+              <line x1="564" y1="180" x2="588" y2="98" stroke-width="4"/>
+            </g>
+            <g fill="#5B7268">
+              <circle cx="534" cy="50" r="2.6"/><circle cx="594" cy="50" r="2.6"/>
+              <circle cx="534" cy="186" r="2.6"/><circle cx="594" cy="186" r="2.6"/>
+            </g>
+          </g>
+          <g id="breezeLines" stroke="#16A34A" stroke-width="4" fill="none" stroke-linecap="round">
+            <path class="breeze" d="M500 66 q-48 4 -84 -6"/>
+            <path class="breeze" d="M506 118 q-54 6 -92 -4"/>
+            <path class="breeze" d="M500 170 q-48 4 -84 -6"/>
+          </g>
+          <text id="windowLabel" x="530" y="224" text-anchor="middle" font-size="14" font-weight="700" fill="#5B7268"></text>
+        </g>
+        <!-- 冷氣 -->
+        <g>
+          <rect x="52" y="30" width="212" height="58" rx="13" fill="#FFFDF8" stroke="#0B3D2E" stroke-width="4"/>
+          <line x1="70" y1="72" x2="246" y2="72" stroke="#CBDCCB" stroke-width="4" stroke-linecap="round"/>
+          <rect x="182" y="40" width="66" height="28" rx="5" fill="#0B3D2E"/>
+          <text id="acDisplay" x="215" y="61" text-anchor="middle" font-size="19" font-weight="700" fill="#8FE3AE">26°C</text>
+          <circle id="acPower" cx="82" cy="54" r="5" fill="#16A34A"/>
+          <g id="airLines" stroke="#16A34A" stroke-width="3.5" fill="none" stroke-linecap="round">
+            <path class="airflow" d="M92 96 q-8 26 2 46 q9 18 2 36"/>
+            <path class="airflow" d="M148 96 q-8 26 2 46 q9 18 2 36"/>
+            <path class="airflow" d="M204 96 q-8 26 2 46 q9 18 2 36"/>
+          </g>
+        </g>
+        <!-- 教室天花板吊扇 -->
+        <g transform="translate(360,86)">
+          <line x1="0" y1="-52" x2="0" y2="-14" stroke="#0B3D2E" stroke-width="5"/>
+          <circle r="42" fill="none" stroke="#0B3D2E" stroke-width="3.5"/>
+          <g class="fan-blades" fill="#16A34A" opacity=".75">
+            <path d="M0 0 q26 -6 30 -26 q-24 -4 -30 26z"/>
+            <path d="M0 0 q6 26 26 30 q4 -24 -26 -30z"/>
+            <path d="M0 0 q-26 6 -30 26 q24 4 30 -26z"/>
+            <path d="M0 0 q-6 -26 -26 -30 q-4 24 26 30z"/>
+          </g>
+          <circle r="8" fill="#0B3D2E"/>
+        </g>
+        <!-- 課桌椅 -->
+        <g fill="#0B3D2E">
+          <g opacity=".92">
+            <rect x="66" y="238" width="104" height="13" rx="4"/>
+            <rect x="76" y="251" width="9" height="34"/><rect x="151" y="251" width="9" height="34"/>
+            <rect x="96" y="214" width="44" height="24" rx="9" fill="#16A34A"/>
+            <circle cx="118" cy="202" r="13" fill="#E8B98A"/>
+          </g>
+          <g opacity=".92">
+            <rect x="216" y="238" width="104" height="13" rx="4"/>
+            <rect x="226" y="251" width="9" height="34"/><rect x="301" y="251" width="9" height="34"/>
+            <rect x="246" y="214" width="44" height="24" rx="9" fill="#16A34A"/>
+            <circle cx="268" cy="202" r="13" fill="#E8B98A"/>
+          </g>
+          <g opacity=".92">
+            <rect x="366" y="238" width="104" height="13" rx="4"/>
+            <rect x="376" y="251" width="9" height="34"/><rect x="451" y="251" width="9" height="34"/>
+            <rect x="396" y="214" width="44" height="24" rx="9" fill="#16A34A"/>
+            <circle cx="418" cy="202" r="13" fill="#E8B98A"/>
+          </g>
+        </g>
+        <!-- 盆栽 -->
+        <g transform="translate(566,262)">
+          <path d="M-17 0 h34 l-5 30 h-24 z" fill="#8A5A3B"/>
+          <g stroke="#16A34A" stroke-width="4" fill="none" stroke-linecap="round">
+            <path d="M0 0 q-16 -18 -26 -20"/><path d="M0 0 q0 -24 -4 -34"/><path d="M0 0 q15 -16 26 -18"/>
+          </g>
+          <circle cx="-27" cy="-21" r="6" fill="#16A34A"/><circle cx="-4" cy="-36" r="6" fill="#16A34A"/><circle cx="27" cy="-19" r="6" fill="#16A34A"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="card temp-card" id="tempCard">
+      <div class="temp-top">
+        <span class="t-label">教室<span class="t-label-opt">實際</span>溫度</span>
+        <span class="temp-value mono"><span id="tempValue">27.5</span><small> °C</small></span>
+        <span class="comfort-pill" id="comfortPill" title="26~28°C 最舒適；超過 28°C 緩降、29°C 明顯熱驟降；≤60% 介入">
+          <span class="c-full">舒適度 </span><span class="c-short">舒適 </span><b class="mono" id="comfortValue">100</b><small>%</small>
+        </span>
+        <span class="heat-pill" id="heatPill" hidden>超過 28°C・舒適度下降</span>
+        <span class="temp-trend" id="tempTrend">—</span>
+      </div>
+      <div class="temp-bar-wrap">
+        <div class="temp-bar" role="img" aria-label="教室溫度計：26 至 28 度最舒適，29 度以上明顯熱">
+          <div class="temp-fill" id="tempFill"></div>
+          <div class="temp-floor-mark"></div>
+          <div class="temp-hot-mark"></div>
+          <div class="temp-needle" id="tempNeedle"></div>
+        </div>
+        <div class="temp-scale mono">
+          <span class="sc-24">24°C</span>
+          <span class="sc-26">26°</span>
+          <span class="floor-mark">28°</span>
+          <span class="hot-mark">29°</span>
+          <span class="sc-33">33°C</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions" id="actions">
+      <button class="action" type="button" id="raiseBtn" data-action="raise" data-name="冷氣調高 1°C" disabled>
+        <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 19V6"/><path d="M6 11l6-6 6 6"/></svg></span>
+        <span><span class="a-name">冷氣調高 1°C</span><br><span class="a-sub" id="raiseSub">26°C → 27°C・耗電率下降</span></span>
+        <span class="key mono">1</span>
+      </button>
+      <button class="action" type="button" id="lowerBtn" data-action="lower" disabled>
+        <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 5v13"/><path d="M6 13l6 6 6-6"/></svg></span>
+        <span><span class="a-name">冷氣調低 1°C</span><br><span class="a-sub" id="lowerSub">27°C → 26°C・耗電率上升</span></span>
+        <span class="key mono">2</span>
+      </button>
+      <button class="action" type="button" id="windowBtn" data-action="window" disabled>
+        <span class="icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/><path d="M2.5 8.5c2-1.2 4-1.2 6 0M2.5 16.5c2-1.2 4-1.2 6 0" stroke="#16A34A"/></svg></span>
+        <span><span class="a-name" id="windowName">開窗通風</span><br><span class="a-sub" id="windowSub">關冷氣・耗電≈0</span></span>
+        <span class="key mono">3</span>
+      </button>
+      <button class="action locked" type="button" data-name="放學確實關冷氣" data-period="after" disabled>
+        <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span>
+        <span><span class="a-name">放學確實關冷氣</span><br><span class="a-sub">16:00 後・停止耗電</span></span>
+        <span class="key mono">4</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 右：減碳存摺 -->
+  <section class="col" aria-label="減碳存摺">
+    <div class="card passbook" id="passbookCard">
+      <div class="big-stamp" id="bigStamp">已入帳</div>
+      <div class="pb-head">
+        <span class="pb-title">減碳存摺</span>
+        <span class="pb-sub">本週</span>
+        <button class="pb-ledger-btn" id="ledgerToggleBtn" type="button" aria-expanded="false" aria-controls="ledger">明細 0</button>
+      </div>
+      <div class="pb-body">
+        <div class="quota-meter" aria-label="本週配給與預估用電">
+          <div><div class="q-label">配給額度</div><div class="q-value mono" id="quotaValue">240<small> 元・60 度</small></div></div>
+          <div><div class="q-label">累積實際使用</div><div class="q-value mono" id="usageValue">0<small> 元・0 度</small></div></div>
+          <div class="remain" id="remainBox"><div class="q-label">配給剩餘</div><div class="q-value mono" id="remainValue">240<small> 元・60 度</small></div></div>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <div class="s-label">已省下電量</div>
+            <div class="s-value mono" id="statKwh">0<small> 度</small></div>
+          </div>
+          <div class="stat">
+            <div class="s-label">已減碳</div>
+            <div class="s-value mono" id="statKg">0.0<small> kg</small></div>
+          </div>
+          <div class="stat points">
+            <div class="s-label" id="goalLabel">累積點數（目標 30）</div>
+            <div class="s-value mono" id="statPoints">0<small> 點</small></div>
+          </div>
+        </div>
+
+        <div class="progress-row">
+          <div class="progress-track" role="progressbar" aria-label="點數進度" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0" id="progressTrack">
+            <div class="progress-fill" id="progressFill"></div>
+            <div class="progress-mark" id="progressMark" title="15 點里程碑"></div>
+          </div>
+          <div class="progress-text"><span class="mono" id="progressText">0 / 30</span> 點</div>
+        </div>
+
+        <div class="vs-row">
+          <span class="vs-title">上個月</span>
+          <span>上月基準 <b class="mono" id="baselineValue">20</b> 點</span>
+          <span>進步率 <span class="rate mono" id="rateValue">-100%</span></span>
+          <span class="vs-note" id="rateNote"></span>
+        </div>
+
+        <div class="milestones">
+          <div class="milestone" id="ms15">
+            <span class="m-pts mono" id="ms15Pts">15<small> 點</small></span>
+            <span><span class="m-name">生活競賽減碳指標達標</span><br><span class="m-state" id="ms15State">尚未達標</span></span>
+          </div>
+          <div class="milestone" id="ms30">
+            <span class="m-pts mono" id="ms30Pts">30<small> 點</small></span>
+            <span><span class="m-name">便服日（依生活競賽結果）</span><br><span class="m-state" id="ms30State">尚未達標</span></span>
+          </div>
+        </div>
+
+        <div class="ledger-title"><span class="l-name">登記</span></div>
+        <div class="ledger" id="ledger">
+          <div class="ledger-empty" id="ledgerEmpty">尚無登記</div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 開始 / 結果 -->
+<div class="overlay" id="overlay">
+  <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+    <h2 id="ovTitle">減碳存摺小遊戲</h2>
+    <p class="ov-sub" id="ovSub">60 秒・週一～週五・目標 30 點</p>
+    <div class="duration-picker" id="durationPicker">
+      <span class="d-label">遊戲時長</span>
+      <div class="duration-group" role="group" aria-label="選擇遊戲時長">
+        <button class="duration-btn mono" type="button" data-duration="30" aria-pressed="false">30 秒</button>
+        <button class="duration-btn mono selected" type="button" data-duration="60" aria-pressed="true">60 秒</button>
+        <button class="duration-btn mono" type="button" data-duration="90" aria-pressed="false">90 秒</button>
+      </div>
+    </div>
+    <div id="ovResult" hidden>
+      <div class="result-grid">
+        <div class="stat"><div class="s-label">省電</div><div class="s-value mono" id="resKwh">0<small> 度</small></div></div>
+        <div class="stat"><div class="s-label">減碳</div><div class="s-value mono" id="resKg">0.0<small> kg</small></div></div>
+        <div class="stat points"><div class="s-label">點數</div><div class="s-value mono" id="resPoints">0<small> 點</small></div></div>
+      </div>
+      <p class="result-line" id="resLine"></p>
+    </div>
+    <button class="ov-btn" id="ovBtn" type="button">開始遊戲</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+</div>
+<script>
+/* 視窗適配：桌機維持 1600x900 等比縮放；手機直式與橫向交由 CSS position:fixed; inset:0
+   完全貼齊真實可視視窗，不會因網址列或底部工具列造成按鈕被擠出畫面。 */
+(function(){
+  var st = document.getElementById("stage");
+  var svg = document.getElementById("sceneSvg");
+  var pb = document.getElementById("passbookCard");
+  var ledgerBtn = document.getElementById("ledgerToggleBtn");
+
+  function fit(){
+    try{
+      var isPortraitMobile = innerWidth <= 600 && innerHeight > innerWidth;
+      var isLandscapeMobile = innerWidth <= 980 && innerHeight <= 500 && innerWidth > innerHeight;
+      if(svg){
+        svg.setAttribute("preserveAspectRatio", (isPortraitMobile || isLandscapeMobile) ? "xMidYMid meet" : "xMidYMid slice");
+      }
+      if(!isPortraitMobile && pb && pb.classList.contains("show-ledger")){
+        pb.classList.remove("show-ledger");
+        if(ledgerBtn){
+          ledgerBtn.classList.remove("active");
+          ledgerBtn.setAttribute("aria-expanded", "false");
+        }
+      }
+      if(isPortraitMobile || isLandscapeMobile){
+        st.style.width = "";
+        st.style.height = "";
+        st.style.transform = "none";
+        return;
+      }
+      st.style.width = "1600px";
+      st.style.height = "900px";
+      var sc = Math.min(innerWidth / 1600, innerHeight / 900);
+      st.style.transform = "translate(" + ((innerWidth - 1600 * sc) / 2) + "px," + ((innerHeight - 900 * sc) / 2) + "px) scale(" + sc + ")";
+    }catch(e){
+      /* 忽略例外避免阻斷畫面初始化 */
+    }
+  }
+  addEventListener("resize", fit);
+  addEventListener("fullscreenchange", fit);
+  addEventListener("webkitfullscreenchange", fit);
+  addEventListener("orientationchange", fit);
+  if(window.visualViewport){
+    window.visualViewport.addEventListener("resize", fit);
+  }
+  fit();
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  var FLOOR = 28, TEMP_START = 27.5, TEMP_MIN = 24, TEMP_MAX = 33, AC_MIN = 24, AC_MAX = 30;
+  /* 舒適度曲線常數：26~28°C 最舒適、29°C 明顯熱陡降；配合曲線調整突發事件門檻與恢復條件 */
+  var COMFORT_OPTIMAL_MIN = 26, COMFORT_OPTIMAL_MAX = 28, COMFORT_HOT = 29;
+  var COMFORT_WARN = 80, COMFORT_TRIGGER = 60, COMFORT_RECOVER = 75, COMFORT_TEMP_OK = 28;
+  /* 純介面預警閃爍前置毫秒數（不改抽查排程、持續時間與判定規則） */
+  var AUDIT_PREWARN_MS = 650;
+
+  /* 偏涼舒適上限：<26°C 時上限隨低溫略降（24°C 約 88%），凸顯 26~28°C 最舒適且不誤觸悶熱介入 */
+  function comfortCeiling(t){
+    if(t < COMFORT_OPTIMAL_MIN) return Math.max(85, Math.round(100 - (COMFORT_OPTIMAL_MIN - t) * 6));
+    return 100;
+  }
+  /* 舒適度變化率（以 60 秒局為基準的每秒增減量，實際套用時除以 CFG.scale）：
+     - 26~28°C 最舒適：穩定快速回復 +2.0/s 至 100%
+     - 28~29°C 稍熱：緩慢下降 -0.8 ~ -2.4/s
+     - 29~30°C 明顯熱：降速跳升並陡降 -4.8 ~ -8.0/s
+     - ≥30°C 過熱：劇烈下降 -8.5 ~ -13.0/s */
+  function comfortDeltaPerSec(t){
+    if(t < COMFORT_OPTIMAL_MIN) return 0;
+    if(t <= COMFORT_OPTIMAL_MAX) return 2.0;
+    if(t < COMFORT_HOT) return -(0.8 + (t - COMFORT_OPTIMAL_MAX) * 1.6);
+    if(t < 30) return -(4.8 + (t - COMFORT_HOT) * 3.2);
+    return -Math.min(13, 8.5 + (t - 30) * 2.5);
+  }
+
+  /* 遊戲時長可調：所有時間相關參數以 60 秒局為基準等比例縮放。 */
+  function makeConfig(duration){
+    var s = duration / 60;
+    return {
+      duration: duration, scale: s,
+      goal: Math.round(30 * s),          /* 30秒15點 / 60秒30點 / 90秒45點 */
+      ms1: Math.round(15 * s),           /* 里程碑一等比縮放 */
+      baseline: Math.round(20 * s),      /* 上月基準等比縮放 */
+      auditMs: 2000 * s,                 /* 抽查持續：1 / 2 / 3 秒（只在上課時段內） */
+      auditDelayMin: 5000 * s,           /* 抽查間隔等比縮放 */
+      auditDelaySpan: 5000 * s,
+      riseRate: 0.05 / s,                /* 平常升溫 °C/秒 */
+      fallRate: 0.20 / s,                /* 開窗降溫 °C/秒，總降幅約 3°C */
+      penalty: 5 * s,
+      quotaKwh: 60 * s,                  /* 每週配給（示意 60 度，隨時長縮放） */
+      startUsageKwh: 0,                  /* 累積使用從 0 開始，依時間與設定溫度連續增加 */
+      basicRate: 0.02,                   /* 冷氣關閉時的基本耗電（度/遊戲秒），接近 0 */
+      pricePerKwh: 4                     /* 示意每度 4 元 */
+    };
+  }
+  var selectedDuration = 60;
+  var CFG = makeConfig(selectedDuration);
+
+  /* 連續用電模型：行為按鈕不直接給點，僅調整耗電率與寫入備註；點數由餘額換算。 */
+  var AC_RATES = {24:1.15, 25:1.00, 26:0.88, 27:0.72, 28:0.58, 29:0.46, 30:0.36};
+  function acRate(setpoint){ return AC_RATES[Math.max(AC_MIN, Math.min(AC_MAX, setpoint))]; }
+  function currentRate(){
+    if(state.windowOpen || state.afterOff) return CFG.basicRate;
+    return acRate(state.acSet);
+  }
+
+  /* 一局 = 一週（週一～週五），每天 08:00 到 17:00。
+     各時段在一天裡的占比：上課 30%・午休 25%・上課 25%・放學 20%。 */
+  var WEEKDAYS = ["週一", "週二", "週三", "週四", "週五"];
+  var SEGMENTS = [
+    { period:"class", label:"上課時間", startMin:480,  endMin:720,  weight:0.30 },
+    { period:"lunch", label:"午休時間", startMin:720,  endMin:780,  weight:0.25 },
+    { period:"class", label:"上課時間", startMin:780,  endMin:960,  weight:0.25 },
+    { period:"after", label:"放學時間", startMin:960,  endMin:1020, weight:0.20 }
+  ];
+  var PERIOD_INFO = {
+    after: { label:"放學", range:"16:00 後" }
+  };
+
+  var els = {};
+  ["headSub","clockBox","clockValue","periodPill","weekLabel","weekDots","dayTimeline","segAfter","segAfterLabel","timeMarker",
+   "periodBanner","periodTitle","periodText","comfortBanner","comfortBannerTitle","comfortBannerText","auditPrewarn",
+   "timerBox","timerValue","startBtn","fullscreenBtn","resetBtn","sceneCard","sceneBadge",
+   "tempValue","comfortPill","comfortValue","heatPill","tempTrend","tempFill","tempNeedle","actions","windowBtn","windowName","windowSub",
+   "setpointChip","setpointLabel","setpointValue","setpointUnit","raiseBtn","lowerBtn","raiseSub","lowerSub",
+   "passbookCard","ledgerToggleBtn","quotaValue","usageValue","remainBox","remainValue",
+   "statKwh","statKg","statPoints","goalLabel","progressTrack","progressFill","progressMark",
+   "progressText","baselineValue","rateValue","rateNote","ms15","ms30","ms15Pts","ms30Pts","ms15State",
+   "ms30State","ledger","ledgerEmpty","bigStamp","overlay","ovTitle","ovSub",
+   "ovResult","ovBtn","resKwh","resKg","resPoints","resLine","toast","auditBanner","auditCount",
+   "auditBar","windowLabel"]
+   .forEach(function(id){ els[id] = document.getElementById(id); });
+  var actionBtns = Array.prototype.slice.call(els.actions.querySelectorAll(".action"));
+  var durationBtns = Array.prototype.slice.call(document.querySelectorAll(".duration-btn"));
+
+  var state, timerId = null, toastTimer = null, audioCtx = null, lastTickAt = 0;
+  var auditTimeout = null, auditPreTimeout = null, auditInterval = null, auditEndsAt = 0, periodBannerTimer = null, comfortBannerTimer = null;
+
+  function freshState(){
+    return { phase:"ready", points:0, kwh:0, usageKwh:CFG.startUsageKwh, penaltyPoints:0, tips:[], settled:false, entries:0, remain:CFG.duration, startedAt:0,
+             ms15:false, ms30:false, audit:false,
+             temp:TEMP_START, acSet:26, heatSec:0, comfort:100, comfortLock:false, comfortLockCount:0,
+             elapsedSec:0, windowOpen:false, windowStartTemp:TEMP_START, windowSavedKwh:0,
+             pendingWindowKwh:0, afterOff:false, forcedCoolDay:-1,
+             clockDay:0, clockMinutes:480, period:"class", segIndex:0, dayFrac:0,
+             segKey:"0-0", segRemainingSec:CFG.duration / 5 * SEGMENTS[0].weight,
+             afterDoneDay:-1 };
+  }
+  state = freshState();
+
+  function clampTemp(t){ return Math.max(TEMP_MIN, Math.min(TEMP_MAX, t)); }
+  function fmtNum(v){ return (Math.round(v*10)/10).toString().replace(/\.0$/,""); }
+  function remainingKwh(){ return Math.max(0, CFG.quotaKwh - state.usageKwh); }
+
+  /* 點數依「配給進度－累積使用」逐步累積：開局 0 點，結算時正好等於配給－實際使用。 */
+  function savedSoFarKwh(){
+    if(state.settled) return Math.max(0, CFG.quotaKwh - state.usageKwh);
+    var pace = CFG.quotaKwh * Math.min(1, state.elapsedSec / CFG.duration);
+    return pace - state.usageKwh;
+  }
+  function projectedPoints(){
+    if(state.settled) return state.points;
+    return Math.max(0, Math.min(CFG.quotaKwh, savedSoFarKwh() - state.penaltyPoints));
+  }
+
+  /* 手機直式存摺明細切換（純檢視，不觸發操作或抽查懲罰） */
+  function updateLedgerBtn(){
+    if(!els.ledgerToggleBtn) return;
+    var opened = els.passbookCard.classList.contains("show-ledger");
+    els.ledgerToggleBtn.classList.toggle("active", opened);
+    els.ledgerToggleBtn.setAttribute("aria-expanded", opened ? "true" : "false");
+    els.ledgerToggleBtn.textContent = opened ? "返回數字" : ("明細 " + state.entries);
+  }
+  function setLedgerOpen(open){
+    els.passbookCard.classList.toggle("show-ledger", !!open);
+    updateLedgerBtn();
+  }
+
+  /* 全螢幕按鈕狀態同步（含 webkit 前綴支援） */
+  function getFsElement(){
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function updateFullscreenBtn(){
+    if(!els.fullscreenBtn) return;
+    els.fullscreenBtn.textContent = getFsElement() ? "退出" : "全螢幕";
+  }
+
+  function checkMilestones(){
+    if(state.phase !== "playing") return;
+    if(!state.ms15 && projectedPoints() >= CFG.ms1){
+      state.ms15 = true; els.ms15.classList.add("just");
+      toast("累積達 " + CFG.ms1 + " 點");
+      beep(784, 0.16, "triangle", 0.07);
+    }
+    if(!state.ms30 && projectedPoints() >= CFG.goal){
+      state.ms30 = true; els.ms30.classList.add("just");
+      toast("累積達 " + CFG.goal + " 點");
+      beep(988, 0.18, "triangle", 0.07);
+    }
+  }
+
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ els.toast.classList.remove("show"); }, 2800);
+  }
+
+  function beep(freq, dur, type, gain){
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(audioCtx.state === "suspended") audioCtx.resume();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type || "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(gain || 0.06, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    }catch(e){ /* 無聲也可以玩 */ }
+  }
+
+  /* ---------- 依時長設定更新所有顯示數字 ---------- */
+  function applyConfig(){
+    els.headSub.textContent = "一局一週・" + CFG.duration + " 秒";
+    els.goalLabel.textContent = "累積點數（目標 " + CFG.goal + "）";
+    els.baselineValue.textContent = CFG.baseline;
+    els.ms15Pts.innerHTML = CFG.ms1 + "<small> 點</small>";
+    els.ms30Pts.innerHTML = CFG.goal + "<small> 點</small>";
+    els.progressTrack.setAttribute("aria-valuemax", CFG.goal);
+    els.progressMark.title = CFG.ms1 + " 點里程碑";
+    els.progressMark.style.left = (CFG.ms1 / CFG.goal * 100) + "%";
+    if(state.phase === "ready"){
+      els.ovSub.textContent = CFG.duration + " 秒・週一～週五・目標 " + CFG.goal + " 點";
+    }
+    durationBtns.forEach(function(b){
+      var on = parseInt(b.getAttribute("data-duration"), 10) === CFG.duration;
+      b.classList.toggle("selected", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    updateWindowBtn();
+  }
+
+  function updateWindowBtn(){
+    if(state.comfortLock){
+      els.windowBtn.classList.remove("open");
+      els.windowBtn.classList.add("locked");
+      els.windowName.textContent = "開窗通風";
+      els.windowSub.innerHTML = "健康底線鎖定・暫停開窗";
+      els.windowLabel.textContent = "";
+    }else if(state.windowOpen){
+      els.windowBtn.classList.remove("locked");
+      els.windowBtn.classList.add("open");
+      els.windowName.textContent = "關窗重開冷氣";
+      els.windowSub.innerHTML = "通風中・耗電≈0・已少用 <b>" + fmtNum(state.windowSavedKwh) + " 度</b>";
+      els.windowLabel.textContent = "通風中";
+    }else{
+      els.windowBtn.classList.remove("open");
+      els.windowBtn.classList.remove("locked");
+      els.windowName.textContent = "開窗通風";
+      els.windowSub.innerHTML = "關冷氣・耗電≈0";
+      els.windowLabel.textContent = "";
+    }
+    els.sceneCard.classList.toggle("window-open", state.windowOpen);
+  }
+
+  function thermalTarget(){
+    var t;
+    if(state.windowOpen) t = 31.2;
+    else if(state.afterOff || state.period === "after") t = 32;
+    else t = state.acSet + 0.8 + (state.period === "lunch" ? 0.6 : 0);
+    return t;
+  }
+
+  function renderTemp(){
+    var t = state.temp, over = t > FLOOR, warmHot = t >= COMFORT_HOT, tooHot = t >= 30;
+    els.tempValue.textContent = t.toFixed(1);
+
+    /* 即時舒適度顯示（<80% 黃燈提醒，≤60% 紅燈對齊健康底線介入門檻） */
+    var comfortPct = Math.round(state.comfort);
+    els.comfortValue.textContent = comfortPct;
+    els.comfortPill.classList.toggle("warn", !state.comfortLock && comfortPct < COMFORT_WARN && comfortPct > COMFORT_TRIGGER);
+    els.comfortPill.classList.toggle("bad", state.comfortLock || comfortPct <= COMFORT_TRIGGER);
+
+    var acOff = state.windowOpen || state.afterOff;
+    els.setpointChip.classList.toggle("off", acOff);
+    els.setpointChip.classList.toggle("rescue", state.comfortLock && !acOff);
+    els.setpointLabel.textContent = state.afterOff ? "放學" : (state.windowOpen ? "冷氣關閉" : (state.comfortLock ? "強制降溫" : "冷氣設定"));
+    els.setpointValue.textContent = state.afterOff ? "冷氣已關" : (state.windowOpen ? "開窗通風中" : state.acSet);
+    els.setpointUnit.textContent = acOff ? "" : " °C";
+    document.getElementById("acDisplay").textContent = acOff ? "OFF" : state.acSet + "°C";
+    document.getElementById("acPower").setAttribute("fill", acOff ? "#9AA79E" : (state.comfortLock ? "#F87171" : "#16A34A"));
+    els.heatPill.hidden = !over && !state.comfortLock;
+    els.heatPill.textContent = state.comfortLock
+      ? "健康底線強制降溫・需 ≤" + COMFORT_TEMP_OK + "°C 且舒適 ≥" + COMFORT_RECOVER + "%"
+      : (state.windowOpen
+        ? (tooHot ? "30°C・強制關窗開冷氣" : (warmHot ? "29°C+ 明顯熱・舒適度驟降" : "超過 28°C・舒適度緩降"))
+        : (tooHot ? "太熱了・快調低冷氣" : (warmHot ? "29°C+ 明顯熱・舒適度驟降" : "超過 28°C・舒適度緩降")));
+    var target = thermalTarget();
+    if(state.windowOpen){
+      els.tempTrend.textContent = target > t + 0.05 ? "▲ 通風中・緩慢升溫" : (target < t - 0.05 ? "▼ 通風中・緩慢降溫" : "— 通風中");
+      els.tempTrend.classList.toggle("cooling", target <= t + 0.05);
+    }else if(target < t - 0.05){
+      els.tempTrend.textContent = state.comfortLock ? "▼ 強制降溫中" : (t < COMFORT_OPTIMAL_MIN ? "▼ 降溫・偏涼" : "▼ 冷氣降溫中");
+      els.tempTrend.classList.add("cooling");
+    }else if(target > t + 0.05){
+      els.tempTrend.textContent = warmHot ? "▲ 升溫・明顯熱" : "▲ 升溫中";
+      els.tempTrend.classList.remove("cooling");
+    }else{
+      els.tempTrend.textContent = state.comfortLock ? "— 舒適恢復中"
+        : (t >= COMFORT_OPTIMAL_MIN && t <= COMFORT_OPTIMAL_MAX ? "✓ 最舒適"
+        : (t < COMFORT_OPTIMAL_MIN ? "— 偏涼"
+        : (warmHot ? "▲ 明顯熱" : "— 穩定")));
+      els.tempTrend.classList.toggle("cooling", state.comfortLock || (t >= COMFORT_OPTIMAL_MIN && t <= COMFORT_OPTIMAL_MAX));
+    }
+    els.sceneBadge.textContent = "教室 " + t.toFixed(1) + "°C";
+    els.sceneBadge.style.background = (tooHot || state.comfortLock) ? "rgba(185,28,28,.92)"
+      : (warmHot ? "rgba(194,65,12,.92)" : "");
+    var strength = Math.max(0, Math.min(1, (AC_MAX - state.acSet) / (AC_MAX - AC_MIN)));
+    var air = document.getElementById("airLines");
+    air.setAttribute("opacity", (state.windowOpen || state.afterOff) ? "0" : (state.period === "after" ? "0.12" : (0.25 + strength * 0.75).toFixed(2)));
+    air.setAttribute("stroke", strength > 0.55 ? "#16A34A" : (strength > 0.3 ? "#5FA873" : "#A9C6AE"));
+    Array.prototype.forEach.call(air.querySelectorAll("path"), function(path){
+      path.setAttribute("stroke-width", (1.6 + strength * 2.6).toFixed(1));
+    });
+    /* 調高/調低按鈕即時標籤與健康底線作用 */
+    els.raiseSub.innerHTML = state.afterOff ? "放學・冷氣已關" : state.windowOpen ? "冷氣關閉・先關窗"
+      : state.comfortLock ? "健康底線鎖定・降溫恢復中"
+      : state.acSet >= AC_MAX ? "已最高 " + AC_MAX + "°C"
+      : tooHot ? "太熱・先調低冷氣"
+      : state.acSet + "°C → " + (state.acSet + 1) + "°C・耗電率 <b>-" + Math.round((1 - acRate(state.acSet+1)/acRate(state.acSet)) * 100) + "%</b>";
+    els.lowerSub.innerHTML = state.afterOff ? "放學・冷氣已關" : state.windowOpen ? "冷氣關閉・先關窗"
+      : state.acSet <= AC_MIN ? "已最低 " + AC_MIN + "°C"
+      : state.comfortLock
+        ? (state.acSet + "°C → " + (state.acSet - 1) + "°C・加速恢復（較耗電）")
+        : (state.acSet + "°C → " + (state.acSet - 1) + "°C・耗電率 +" + Math.round((acRate(state.acSet-1)/acRate(state.acSet) - 1) * 100) + "%");
+    if(state.phase === "playing"){
+      els.raiseBtn.disabled = state.windowOpen || state.afterOff || state.comfortLock || state.acSet >= AC_MAX || tooHot;
+      els.lowerBtn.disabled = state.windowOpen || state.afterOff || state.acSet <= AC_MIN;
+      els.windowBtn.disabled = state.comfortLock;
+    }else{
+      els.raiseBtn.disabled = true;
+      els.lowerBtn.disabled = true;
+      els.windowBtn.disabled = true;
+    }
+  }
+
+  function popSetpoint(){
+    els.setpointChip.classList.remove("pop");
+    void els.setpointChip.offsetWidth;
+    els.setpointChip.classList.add("pop");
+  }
+
+  /* ---------- 遊戲時鐘：一局推進一週 ---------- */
+  function fmtClock(minutes){
+    var h = Math.floor(minutes / 60), m = Math.floor(minutes % 60);
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+  }
+  function clockStamp(){
+    return WEEKDAYS[state.clockDay] + " " + fmtClock(state.clockMinutes);
+  }
+  function computeClock(elapsedSec){
+    var p = CFG.duration > 0 ? elapsedSec / CFG.duration : 0;
+    if(p >= 1){
+      return { day:4, minutes:1020, period:"after", segIndex:3, dayFrac:1, segRemainingSec:0 };
+    }
+    if(p < 0) p = 0;
+    var dayFloat = p * 5;
+    var day = Math.min(4, Math.floor(dayFloat));
+    var dayFrac = dayFloat - day;
+    var cum = 0, seg = SEGMENTS[SEGMENTS.length - 1], segIndex = SEGMENTS.length - 1, segFrac = 1;
+    for(var i = 0; i < SEGMENTS.length; i++){
+      if(dayFrac < cum + SEGMENTS[i].weight || i === SEGMENTS.length - 1){
+        seg = SEGMENTS[i]; segIndex = i;
+        segFrac = Math.max(0, Math.min(1, (dayFrac - cum) / SEGMENTS[i].weight));
+        break;
+      }
+      cum += SEGMENTS[i].weight;
+    }
+    var segEndFrac = 0;
+    for(var j = 0; j <= segIndex; j++) segEndFrac += SEGMENTS[j].weight;
+    return {
+      day: day, segIndex: segIndex, period: seg.period, dayFrac: dayFrac,
+      minutes: seg.startMin + segFrac * (seg.endMin - seg.startMin),
+      segRemainingSec: Math.max(0, (segEndFrac - dayFrac) / 5 * CFG.duration)
+    };
+  }
+  function renderClock(){
+    var seg = SEGMENTS[state.segIndex];
+    els.clockValue.textContent = clockStamp();
+    els.periodPill.textContent = seg.label;
+    els.periodPill.className = "period-pill" + (state.period === "class" ? "" : " " + state.period);
+    els.clockBox.setAttribute("data-period", state.period);
+    els.weekLabel.textContent = "本週・" + WEEKDAYS[state.clockDay] +
+      (state.phase === "done" ? "・結算" : "");
+    Array.prototype.forEach.call(els.weekDots.children, function(dot, i){
+      dot.classList.toggle("on", i <= state.clockDay);
+      dot.classList.toggle("current", i === state.clockDay);
+    });
+    Array.prototype.forEach.call(els.dayTimeline.querySelectorAll(".day-seg"), function(el, i){
+      el.classList.toggle("active", i === state.segIndex);
+    });
+    /* 預判放學窗口視覺提示：下午接近 16:00 時閃爍提示；當日已關冷氣時標示完成 */
+    if(els.segAfter){
+      var doneToday = state.afterDoneDay === state.clockDay;
+      var soonAfter = state.phase === "playing" && !doneToday &&
+        ((state.segIndex === 2 && state.dayFrac >= 0.68) || state.segIndex === 3);
+      els.segAfter.classList.toggle("soon", soonAfter);
+      els.segAfter.classList.toggle("done", doneToday && state.phase === "playing");
+      if(els.segAfterLabel){
+        els.segAfterLabel.textContent = (doneToday && state.phase === "playing") ? "已關✓" : "放學";
+      }
+    }
+    els.timeMarker.style.left = (state.dayFrac * 100) + "%";
+  }
+  function showPeriodBanner(kind, title, text){
+    els.periodBanner.className = "period-banner show" + (kind ? " " + kind : "");
+    els.periodTitle.textContent = title;
+    els.periodText.textContent = text;
+    clearTimeout(periodBannerTimer);
+    periodBannerTimer = setTimeout(function(){
+      els.periodBanner.classList.remove("show");
+    }, 1700);
+  }
+  function onPeriodEnter(){
+    var stamp = WEEKDAYS[state.clockDay] + " " + fmtClock(SEGMENTS[state.segIndex].startMin);
+    if(state.period === "lunch"){
+      showPeriodBanner("lunch", stamp + "・午休時間", "16:00 後關冷氣");
+      beep(660, 0.14, "triangle", 0.07);
+      setTimeout(function(){ beep(880, 0.16, "triangle", 0.07); }, 130);
+    }else if(state.period === "after"){
+      showPeriodBanner("after", stamp + "・放學時間", "按「放學確實關冷氣」");
+      beep(880, 0.14, "triangle", 0.07);
+      setTimeout(function(){ beep(1175, 0.18, "triangle", 0.07); }, 130);
+    }else if(state.segIndex === 0 && state.clockDay > 0){
+      showPeriodBanner("", stamp + "・新的一天", "");
+      beep(523, 0.12, "triangle", 0.06);
+    }
+  }
+  function updateClock(elapsedSec, announce){
+    var c = computeClock(elapsedSec);
+    var key = c.day + "-" + c.segIndex;
+    var changed = key !== state.segKey;
+    state.clockDay = c.day;
+    state.clockMinutes = c.minutes;
+    state.period = c.period;
+    state.segIndex = c.segIndex;
+    state.dayFrac = c.dayFrac;
+    state.segRemainingSec = c.segRemainingSec;
+    state.segKey = key;
+    /* 進入放學時段（學生離校），解除上課期間的悶熱健康底線鎖定以便關冷氣 */
+    if(changed && c.period === "after" && state.comfortLock){
+      releaseComfortLock(true);
+    }
+    renderClock();
+    refreshActionState();
+    if(changed && c.segIndex === 0 && state.afterOff){ state.afterOff = false; renderTemp(); }
+    if(announce && changed && state.phase === "playing") onPeriodEnter();
+  }
+
+  /* 放學關冷氣綁時段：只能放學按，每天一次 */
+  function refreshActionState(){
+    var playing = state.phase === "playing";
+    actionBtns.forEach(function(b){
+      var req = b.getAttribute("data-period");
+      if(!req){
+        if(b === els.windowBtn) b.disabled = !playing || state.comfortLock;
+        else if(b !== els.raiseBtn && b !== els.lowerBtn) b.disabled = !playing;
+        return;
+      }
+      var info = PERIOD_INFO[req];
+      var doneToday = state.afterDoneDay === state.clockDay;
+      var inPeriod = state.period === req;
+      var available = playing && inPeriod && !doneToday;
+      b.disabled = !available;
+      b.classList.toggle("period-ready", available);
+      b.classList.toggle("locked", !available && !doneToday && state.phase !== "done");
+      var sig, html;
+      if(state.phase === "done"){
+        sig = "done-phase";
+        html = "已結算";
+      }else if(doneToday){
+        sig = "done-" + state.clockDay;
+        html = state.clockDay >= 4 ? "已完成" : "今日已完成";
+      }else if(inPeriod){
+        sig = "ready-" + state.clockDay;
+        html = "現在可按・<b>停止耗電</b>";
+      }else{
+        sig = "locked";
+        html = info.range + "・停止耗電";
+      }
+      if(b.getAttribute("data-sig") !== sig){
+        b.setAttribute("data-sig", sig);
+        b.querySelector(".a-sub").innerHTML = html;
+      }
+    });
+  }
+
+  function render(){
+    var remainKwh = remainingKwh();
+    var savedKwh = Math.max(0, savedSoFarKwh());
+    var pts = projectedPoints();
+    var kg = savedKwh * 0.5;
+    els.quotaValue.innerHTML = fmtNum(CFG.quotaKwh * CFG.pricePerKwh) + "<small> 元・" + fmtNum(CFG.quotaKwh) + " 度</small>";
+    els.usageValue.innerHTML = fmtNum(state.usageKwh * CFG.pricePerKwh) + "<small> 元・" + fmtNum(state.usageKwh) + " 度</small>";
+    els.remainValue.innerHTML = fmtNum(remainKwh * CFG.pricePerKwh) + "<small> 元・" + fmtNum(remainKwh) + " 度</small>";
+    if(els.remainBox){
+      els.remainBox.classList.toggle("empty", remainKwh <= 0);
+      els.remainBox.classList.toggle("low", remainKwh > 0 && remainKwh <= CFG.quotaKwh * 0.2);
+    }
+    els.statKwh.innerHTML = fmtNum(savedKwh) + "<small> 度</small>";
+    els.statKg.innerHTML = kg.toFixed(1) + "<small> kg</small>";
+    els.statPoints.innerHTML = fmtNum(pts) + "<small> 點" + (state.settled ? "" : "（未入帳）") + "</small>";
+    var pct = Math.min(100, pts / CFG.goal * 100);
+    els.progressFill.style.width = pct + "%";
+    els.progressTrack.setAttribute("aria-valuenow", Math.min(pts, CFG.goal));
+    els.progressText.textContent = fmtNum(pts) + " / " + CFG.goal;
+    var rate = Math.round((pts - CFG.baseline) / CFG.baseline * 100);
+    els.rateValue.textContent = (rate > 0 ? "+" : "") + rate + "%";
+    els.rateValue.classList.toggle("up", rate >= 0);
+    if(pts < CFG.baseline) els.rateNote.textContent = "差 " + fmtNum(CFG.baseline - pts) + " 點";
+    else if(pts === CFG.baseline) els.rateNote.textContent = "已追平";
+    else els.rateNote.textContent = "多 " + fmtNum(pts - CFG.baseline) + " 點";
+    els.ms15.classList.toggle("done", pts >= CFG.ms1);
+    els.ms30.classList.toggle("done", pts >= CFG.goal);
+    els.ms15State.textContent = pts >= CFG.ms1 ? (state.settled ? "已達標" : "累積達標") : "還差 " + fmtNum(CFG.ms1 - pts) + " 點";
+    els.ms30State.textContent = pts >= CFG.goal ? (state.settled ? "已達標" : "累積達標") : "還差 " + fmtNum(CFG.goal - pts) + " 點";
+    els.timerValue.textContent = Math.max(0, Math.ceil(state.remain));
+    els.timerBox.classList.toggle("low", state.phase === "playing" && state.remain <= Math.max(5, CFG.duration / 6));
+  }
+
+  function popPoints(){
+    els.statPoints.classList.remove("pop");
+    void els.statPoints.offsetWidth;
+    els.statPoints.classList.add("pop");
+  }
+
+  function showStamp(kind){
+    var text = kind === "audit" ? "抽查通過" : (kind === "caught" ? "核對不符" : (kind === "comfort" ? "強制降溫" : "已入帳"));
+    els.bigStamp.textContent = text;
+    els.bigStamp.classList.toggle("audit", kind === "caught" || kind === "comfort");
+    els.bigStamp.classList.remove("hit");
+    void els.bigStamp.offsetWidth;
+    els.bigStamp.classList.add("hit");
+  }
+
+  function addRow(name, numsHtml, stampText, stampClass){
+    state.entries += 1;
+    if(els.ledgerEmpty) els.ledgerEmpty.remove();
+    var row = document.createElement("div");
+    row.className = "entry";
+    row.innerHTML =
+      '<span class="e-no mono">#' + state.entries + '</span>' +
+      '<span class="e-name"></span>' +
+      '<span class="e-nums mono">' + numsHtml + '</span>' +
+      '<span class="stamp-mini' + (stampClass ? " " + stampClass : "") + '">' + stampText + '</span>';
+    row.querySelector(".e-name").textContent = name;
+    els.ledger.insertBefore(row, els.ledger.firstChild);
+    els.ledger.scrollTop = 0;
+    updateLedgerBtn();
+  }
+
+  function addTip(name){
+    var found = null;
+    state.tips.forEach(function(t){ if(t.name === name) found = t; });
+    if(found) found.count += 1; else state.tips.push({name:name, count:1});
+  }
+  function tipsSummary(){
+    if(!state.tips.length) return "本週備註：尚無省電小撇步";
+    return "本週省電小撇步：" + state.tips.map(function(t){ return t.name + (t.count>1 ? "×"+t.count : ""); }).join("、");
+  }
+  /* 行動只改變之後的耗電率、寫入備註，不直接給點；點數由連續用電模型累積 */
+  function recordNote(name, detailHtml){
+    addTip(name);
+    addRow(clockStamp() + " 備註・" + name, detailHtml, "備註", "");
+    beep(520, 0.1, "triangle", 0.05);
+    render();
+  }
+
+  function deposit(btn){
+    if(state.phase !== "playing") return;
+    if(btn.getAttribute("data-action") === "window"){ toggleWindow(); return; }
+    if(btn.getAttribute("data-action") === "raise" || btn.getAttribute("data-action") === "lower"){
+      if(state.audit){ caughtCheating(); return; }
+      adjustAc(btn.getAttribute("data-action") === "raise" ? 1 : -1);
+      return;
+    }
+    var req = btn.getAttribute("data-period");
+    if(req){
+      var info = PERIOD_INFO[req];
+      var doneToday = state.afterDoneDay === state.clockDay;
+      if(doneToday){
+        toast("「" + btn.getAttribute("data-name") + "」今天已經做過了，明天" + info.label + "再來");
+        return;
+      }
+      if(state.period !== req){
+        toast("現在是" + clockStamp() + " " + SEGMENTS[state.segIndex].label +
+          "，「" + btn.getAttribute("data-name") + "」" + info.label + "才能用（" + info.range + "）");
+        return;
+      }
+    }
+    if(state.audit){ caughtCheating(); return; }
+    if(req === "after"){
+      state.afterDoneDay = state.clockDay;
+      if(state.windowOpen) closeWindow(false);
+      state.afterOff = true;
+      popSetpoint(); renderTemp(); renderClock();
+      toast("放學・冷氣已關・停止耗電");
+      recordNote("放學確實關冷氣", "冷氣關閉・耗電≈0");
+    }
+    refreshActionState();
+  }
+
+  /* 冷氣設定溫度：只改變之後的耗電率；超過 28°C 舒適度下降，30°C 鎖住調高必須先降溫 */
+  function adjustAc(delta){
+    if(state.windowOpen){ toast("冷氣關閉通風中・先關窗重開冷氣"); return; }
+    if(state.comfortLock && delta > 0){ toast("健康底線強制降溫中・暫時鎖定調高"); return; }
+    var next = state.acSet + delta;
+    if(next > AC_MAX){ toast("已最高 " + AC_MAX + "°C"); return; }
+    if(next < AC_MIN){ toast("已最低 " + AC_MIN + "°C"); return; }
+    if(delta > 0 && state.temp >= 30){ toast("太熱了，先調低冷氣"); return; }
+    var oldRate = acRate(state.acSet), newRate = acRate(next);
+    state.acSet = next;
+    popSetpoint();
+    beep(delta > 0 ? 700 : 480, 0.09, "triangle", 0.05);
+    var pct = Math.round(Math.abs(newRate / oldRate - 1) * 100);
+    recordNote("冷氣" + (delta > 0 ? "調高" : "調低") + "至 " + next + "°C",
+      "耗電率 " + (delta > 0 ? "-" : "+") + pct + "%");
+    toast("冷氣 " + next + "°C・耗電率 " + (delta > 0 ? "-" : "+") + pct + "%");
+    renderTemp();
+  }
+
+  /* ---------- 開窗通風機制：開窗 = 關冷氣通風，不是開著冷氣開窗 ---------- */
+  function toggleWindow(){
+    if(state.comfortLock){ toast("健康底線強制降溫中・暫停開窗"); return; }
+    if(state.windowOpen) closeWindow(false);
+    else openWindow();
+  }
+  /* 補齊開窗通風執行函式 */
+  function openWindow(){
+    state.windowOpen = true;
+    state.windowStartTemp = state.temp;
+    state.windowSavedKwh = 0;
+    addTip("開窗通風");
+    addRow(clockStamp() + " 備註・開窗通風", "冷氣關閉・通風中", "備註", "");
+    updateWindowBtn();
+    renderTemp(); render();
+    beep(440, 0.12, "sine", 0.05);
+    toast("冷氣關閉・開窗通風中");
+  }
+  function closeWindow(auto, silent){
+    if(!state.windowOpen) return;
+    var saved = state.windowSavedKwh;
+    var wasOver = state.temp > FLOOR;
+    state.windowOpen = false;
+    state.windowSavedKwh = 0;
+    updateWindowBtn(); renderTemp();
+    if(saved <= 0.05){
+      if(!silent) toast("已關窗・冷氣重開 " + state.acSet + "°C");
+      render();
+      return;
+    }
+    if(state.audit){
+      state.pendingWindowKwh += saved;
+      if(!silent) toast("抽查後登記");
+      render();
+      return;
+    }
+    if(!silent){
+      toast("關窗重開冷氣 " + state.acSet + "°C・少用 " + fmtNum(saved) + " 度" + (wasOver ? (state.temp >= COMFORT_HOT ? "・29°C+ 明顯熱" : "・超過 28°C 舒適度緩降") : ""));
+    }
+    addWindowRow(saved);
+    popPoints();
+    if(!silent) beep(520, 0.1, "triangle", 0.05);
+    render();
+  }
+
+  /* ---------- 舒適度過低突發事件（不能硬撐影響學習・守住 28°C 健康底線） ---------- */
+  function showComfortBanner(title, text){
+    if(!els.comfortBanner) return;
+    els.comfortBannerTitle.textContent = title;
+    els.comfortBannerText.textContent = text;
+    els.comfortBanner.classList.add("show");
+    clearTimeout(comfortBannerTimer);
+    comfortBannerTimer = setTimeout(function(){
+      els.comfortBanner.classList.remove("show");
+    }, 2400);
+  }
+  function triggerComfortLock(){
+    if(state.phase !== "playing" || state.comfortLock) return;
+    state.comfortLock = true;
+    state.comfortLockCount += 1;
+    if(state.windowOpen) closeWindow(false, true);
+    state.acSet = Math.min(state.acSet, 26);
+    document.body.classList.add("comfort-locking");
+    popSetpoint();
+    updateWindowBtn();
+    renderTemp();
+    refreshActionState();
+    addRow(clockStamp() + " 健康底線介入", "悶熱不適（舒適 ≤" + COMFORT_TRIGGER + "%）・強制冷氣 " + state.acSet + "°C", "強制降溫", "audit");
+    showStamp("comfort");
+    showComfortBanner(
+      "同學反映悶熱・影響學習！",
+      "健康底線介入：強制冷氣 " + state.acSet + "°C，降至 ≤" + COMFORT_TEMP_OK + "°C 且舒適 ≥" + COMFORT_RECOVER + "% 解除"
+    );
+    toast("悶熱影響學習！強制冷氣 " + state.acSet + "°C 降溫");
+    beep(520, 0.14, "sawtooth", 0.05);
+    setTimeout(function(){ beep(390, 0.22, "sawtooth", 0.05); }, 150);
+  }
+  function releaseComfortLock(byAfterSchool){
+    if(!state.comfortLock) return;
+    state.comfortLock = false;
+    document.body.classList.remove("comfort-locking");
+    clearTimeout(comfortBannerTimer);
+    if(els.comfortBanner) els.comfortBanner.classList.remove("show");
+    if(byAfterSchool){
+      /* 放學離校後學生休息恢復，避免隔天 08:00 瞬間重覆觸發 */
+      state.comfort = Math.max(state.comfort, COMFORT_RECOVER);
+    }else{
+      addRow(clockStamp() + " 恢復舒適", "≤" + COMFORT_TEMP_OK + "°C・舒適達 " + COMFORT_RECOVER + "%・解除鎖定", "已恢復", "");
+      toast("教室已回 26~28°C（舒適 " + COMFORT_RECOVER + "%）・解除健康底線鎖定");
+      beep(659, 0.12, "triangle", 0.06);
+      setTimeout(function(){ beep(880, 0.15, "triangle", 0.06); }, 120);
+    }
+    updateWindowBtn();
+    renderTemp();
+    refreshActionState();
+  }
+  function accrueWindowSaving(dt){
+    if(!state.windowOpen || state.phase !== "playing") return;
+    state.windowSavedKwh += Math.max(0, acRate(state.acSet) - CFG.basicRate) * dt;
+  }
+  function addWindowRow(kwh){
+    addRow(clockStamp() + " 備註・開窗通風（冷氣關閉）",
+      "少用 <b>" + fmtNum(kwh) + " 度</b>", "備註", "");
+  }
+  /* 移除重複的 closeWindow(auto) 定義，確保 triggerComfortLock 的靜音參數正常運作 */
+  function flushPendingWindow(){
+    if(state.pendingWindowKwh > 0 && state.phase === "playing" && !state.audit){
+      var kwh = state.pendingWindowKwh; state.pendingWindowKwh = 0;
+      addWindowRow(kwh);
+      render();
+    }
+  }
+
+  /* ---------- 定期抽查：只在上課時間出現（不改排程、時長與判定，僅加入視覺閃爍預警） ---------- */
+  function clearAuditTimers(){
+    clearTimeout(auditTimeout); auditTimeout = null;
+    clearTimeout(auditPreTimeout); auditPreTimeout = null;
+    clearInterval(auditInterval); auditInterval = null;
+  }
+  function hideAudit(){
+    state.audit = false;
+    els.auditBanner.classList.remove("show");
+    document.body.classList.remove("auditing");
+    document.body.classList.remove("audit-prewarn");
+  }
+  function showAuditPrewarn(){
+    /* 純視覺預警：此時 state.audit 仍為 false，不改變任何操作判定 */
+    if(state.phase !== "playing" || state.audit) return;
+    var leadSec = AUDIT_PREWARN_MS / 1000;
+    if(state.remain <= CFG.auditMs / 1000 + 1 + leadSec) return;
+    if(state.period !== "class" || state.segRemainingSec < CFG.auditMs / 1000 + 0.3 + leadSec) return;
+    document.body.classList.add("audit-prewarn");
+  }
+  function scheduleAudit(){
+    clearTimeout(auditTimeout);
+    clearTimeout(auditPreTimeout);
+    document.body.classList.remove("audit-prewarn");
+    if(state.phase !== "playing") return;
+    var delay = CFG.auditDelayMin + Math.random() * CFG.auditDelaySpan;
+    auditTimeout = setTimeout(startAudit, delay);
+    if(delay > AUDIT_PREWARN_MS){
+      auditPreTimeout = setTimeout(showAuditPrewarn, delay - AUDIT_PREWARN_MS);
+    }
+  }
+  function startAudit(){
+    clearTimeout(auditPreTimeout); auditPreTimeout = null;
+    document.body.classList.remove("audit-prewarn");
+    if(state.phase !== "playing" || state.audit) return;
+    if(state.remain <= CFG.auditMs / 1000 + 1) return;
+    if(state.period !== "class" || state.segRemainingSec < CFG.auditMs / 1000 + 0.3){
+      auditTimeout = setTimeout(startAudit, 250);
+      return;
+    }
+    state.audit = true;
+    auditEndsAt = Date.now() + CFG.auditMs;
+    els.auditBanner.classList.add("show");
+    document.body.classList.add("auditing");
+    els.auditCount.textContent = (CFG.auditMs / 1000).toFixed(1);
+    els.auditBar.style.width = "100%";
+    beep(880, 0.14, "square", 0.045);
+    setTimeout(function(){ beep(880, 0.14, "square", 0.045); }, 200);
+    clearInterval(auditInterval);
+    auditInterval = setInterval(function(){
+      var left = auditEndsAt - Date.now();
+      if(left <= 0){ auditPassed(); return; }
+      els.auditCount.textContent = (left / 1000).toFixed(1);
+      els.auditBar.style.width = (left / CFG.auditMs * 100) + "%";
+    }, 50);
+  }
+  function auditPassed(){
+    clearInterval(auditInterval); auditInterval = null;
+    hideAudit();
+    addRow(clockStamp() + " 抽查", "<b>相符</b>", "抽查通過", "");
+    showStamp("audit");
+    toast("抽查通過");
+    beep(660, 0.12, "triangle", 0.07);
+    setTimeout(function(){ beep(880, 0.16, "triangle", 0.07); }, 110);
+    flushPendingWindow();
+    if(state.phase === "playing") scheduleAudit();
+  }
+  function caughtCheating(){
+    clearInterval(auditInterval); auditInterval = null;
+    hideAudit();
+    state.penaltyPoints += CFG.penalty;
+    addRow(clockStamp() + " 抽查", "<b>扣 " + fmtNum(CFG.penalty) + " 點</b>", "核對不符", "audit");
+    showStamp("caught"); popPoints();
+    toast("核對不符・扣 " + fmtNum(CFG.penalty) + " 點");
+    beep(196, 0.28, "square", 0.06);
+    setTimeout(function(){ beep(147, 0.34, "square", 0.06); }, 180);
+    render(); flushPendingWindow();
+    if(state.phase === "playing") scheduleAudit();
+  }
+
+  function leafRain(){
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for(var i=0;i<26;i++){
+      (function(i){
+        var leaf = document.createElement("div");
+        leaf.className = "leaf";
+        var size = 10 + Math.random() * 14;
+        leaf.style.width = size + "px";
+        leaf.style.height = size + "px";
+        leaf.style.left = (Math.random() * 100) + "vw";
+        leaf.style.background = i % 3 === 0 ? "#0B3D2E" : (i % 3 === 1 ? "#16A34A" : "#8FE3AE");
+        leaf.style.opacity = "0.9";
+        document.body.appendChild(leaf);
+        var fall = 2200 + Math.random() * 1600;
+        leaf.animate([
+          { transform:"translateY(0) rotate(0deg)" },
+          { transform:"translateY(108vh) translateX(" + (Math.random()*140-70) + "px) rotate(" + (360+Math.random()*360) + "deg)" }
+        ], { duration:fall, delay:Math.random()*500, easing:"cubic-bezier(.2,.6,.4,1)", fill:"forwards" })
+        .onfinish = function(){ leaf.remove(); };
+      })(i);
+    }
+  }
+
+  function startGame(){
+    reset(false);
+    state.phase = "playing";
+    state.startedAt = Date.now();
+    lastTickAt = Date.now();
+    els.overlay.hidden = true;
+    els.startBtn.textContent = "再玩一次";
+    updateClock(0, false);
+    renderTemp();
+    render();
+    clearInterval(timerId);
+    timerId = setInterval(function(){
+      var now = Date.now();
+      var dt = (now - lastTickAt) / 1000;
+      lastTickAt = now;
+      /* 遊戲時鐘：一局推進一週，時段切換時提示並解鎖對應行動 */
+      var elapsed = (now - state.startedAt) / 1000;
+      updateClock(Math.min(elapsed, CFG.duration), true);
+      state.elapsedSec = Math.min(elapsed, CFG.duration);
+      /* 連續用電：依目前模式累積。冷氣開著依設定溫度耗電；
+         開窗/放學關閉只剩基本耗電≈0，關多久就少用多久，沒有省電上限。 */
+      state.usageKwh += currentRate() * dt;
+      if(state.windowOpen){
+        accrueWindowSaving(dt);
+        updateWindowBtn();
+      }
+      /* 實際溫度模擬：往目標溫度移動（設定溫度/開窗/時段決定目標） */
+      var target = thermalTarget();
+      var rate = (state.windowOpen || state.afterOff ? 0.075 : 0.12) / CFG.scale;
+      /* 健康底線強制降溫期間大幅加快降溫，確保同日降回 ≤28°C 解除（代價為強制冷氣耗電）；
+         若主動調低至 25°C 以下恢復更快（代價為較高耗電） */
+      if(state.comfortLock && state.temp > target){
+        rate = (state.acSet <= 25 ? 0.95 : 0.85) / CFG.scale;
+      }
+      if(state.temp < target) state.temp = Math.min(target, state.temp + rate * dt);
+      else if(state.temp > target) state.temp = Math.max(target, state.temp - rate * dt);
+      state.temp = clampTemp(state.temp);
+      /* 舒適度曲線更新：26~28°C 最舒適、29°C 明顯熱驟降、偏涼上限略降且不觸發悶熱介入 */
+      if(state.comfortLock){
+        state.heatSec = 0;
+        if(state.temp <= COMFORT_TEMP_OK){
+          /* 回到 28°C 以下（最舒適區）加速恢復，主動調至 ≤25°C 更耗電但恢復更快 */
+          var recRate = (state.acSet <= 25 ? 16.0 : 14.0) / CFG.scale;
+          state.comfort = Math.min(100, state.comfort + recRate * dt);
+        }else if(state.temp <= COMFORT_HOT){
+          /* 強制降溫已把溫度壓回 29°C 以下：舒適度先逐步回升，
+             避免降到 28°C 後還要久等舒適度，確保同日可解除 */
+          state.comfort = Math.min(100, state.comfort + 7.0 * dt / CFG.scale);
+        }else{
+          /* 強制降溫尚未回落至 29°C 前，衰減大幅減緩避免瞬間跌至 0% */
+          var lockDrop = comfortDeltaPerSec(state.temp);
+          if(lockDrop < 0){
+            state.comfort = Math.max(15, state.comfort + lockDrop * 0.25 * dt / CFG.scale);
+          }
+        }
+        if(state.temp <= COMFORT_TEMP_OK && state.comfort >= COMFORT_RECOVER){
+          releaseComfortLock(false);
+        }
+      }else if(state.period !== "after"){
+        if(state.temp > COMFORT_OPTIMAL_MAX){
+          state.heatSec += dt;
+          state.comfort = Math.max(0, state.comfort + comfortDeltaPerSec(state.temp) * dt / CFG.scale);
+        }else{
+          state.heatSec = 0;
+          if(state.temp >= COMFORT_OPTIMAL_MIN){
+            /* 26~28°C 最舒適區：最高回復速度，穩定維持 100% */
+            state.comfort = Math.min(100, state.comfort + comfortDeltaPerSec(state.temp) * dt / CFG.scale);
+          }else{
+            /* <26°C 偏涼：上限隨低溫微降，不觸發悶熱健康底線介入 */
+            var coolCap = comfortCeiling(state.temp);
+            if(state.comfort < coolCap){
+              state.comfort = Math.min(coolCap, state.comfort + 1.5 * dt / CFG.scale);
+            }else if(state.comfort > coolCap){
+              state.comfort = Math.max(coolCap, state.comfort - 0.8 * dt / CFG.scale);
+            }
+          }
+        }
+        /* 搭配 29°C 陡降曲線：長期 >28°C 或進入 29°C+ 舒適度降至 ≤60% 即觸發健康底線介入 */
+        if(state.temp > COMFORT_OPTIMAL_MAX && state.comfort <= COMFORT_TRIGGER){
+          triggerComfortLock();
+        }
+      }else{
+        state.heatSec = 0;
+      }
+      /* 健康底線強制降溫：開窗到 30°C 強制關窗開冷氣 */
+      if(state.windowOpen && state.temp >= 30){
+        state.acSet = Math.min(state.acSet, 26);
+        closeWindow(false);
+        toast("30°C・強制關窗開冷氣降溫");
+        addRow(clockStamp() + " 健康底線", "30°C・強制開冷氣", "降溫", "");
+      }
+      checkMilestones();
+      renderTemp();
+      state.remain = CFG.duration - (now - state.startedAt) / 1000;
+      if(state.remain <= 0){
+        state.remain = 0;
+        updateClock(CFG.duration, false);
+        render();
+        finish();
+        return;
+      }
+      render();
+    }, 100);
+    scheduleAudit();
+    toast("週一 08:00・目標 " + CFG.goal + " 點");
+  }
+
+  function finish(){
+    if(state.phase !== "playing") return;
+    if(state.windowOpen){
+      var wsaved = state.windowSavedKwh;
+      state.windowOpen = false; state.windowSavedKwh = 0;
+      if(wsaved > 0.05) addWindowRow(wsaved);
+    }
+    if(state.pendingWindowKwh > 0){
+      var pk = state.pendingWindowKwh; state.pendingWindowKwh = 0;
+      addWindowRow(pk);
+    }
+    state.elapsedSec = CFG.duration;
+    setLedgerOpen(false);
+    /* 週五結算：省下金額＝配給－累積實際使用，換算度數、kg、點數一次入帳 */
+    var savedKwh = remainingKwh();
+    var savedMoney = savedKwh * CFG.pricePerKwh;
+    state.kwh = savedKwh;
+    state.points = Math.max(0, savedKwh - state.penaltyPoints);
+    state.settled = true;
+    var won = state.points >= CFG.goal;
+    addRow("週五結算・備註欄", tipsSummary(), "備註", "");
+    addRow("週五結算・" + fmtNum(CFG.quotaKwh*CFG.pricePerKwh) + "－" + fmtNum(state.usageKwh*CFG.pricePerKwh) + " 元",
+      "省 " + fmtNum(savedMoney) + " 元＝" + fmtNum(savedKwh) + " 度・" + (savedKwh*0.5).toFixed(1) + " kg" +
+      (state.penaltyPoints ? "・扣 " + fmtNum(state.penaltyPoints) + " 點" : "") +
+      "・<b>+" + fmtNum(state.points) + " 點</b>・舒適度 " + Math.round(state.comfort), "已入帳", "");
+    showStamp("deposit"); popPoints();
+    state.phase = "done";
+    state.windowOpen = false;
+    state.comfortLock = false;
+    document.body.classList.remove("comfort-locking");
+    clearTimeout(comfortBannerTimer);
+    if(els.comfortBanner) els.comfortBanner.classList.remove("show");
+    clearInterval(timerId); clearAuditTimers(); hideAudit();
+    els.periodBanner.classList.remove("show");
+    updateWindowBtn(); renderTemp(); renderClock(); refreshActionState();
+    var used = Math.min(CFG.duration, Math.round((Date.now() - state.startedAt) / 1000));
+    var kg = (state.kwh * 0.5).toFixed(1);
+    var rate = Math.round((state.points - CFG.baseline) / CFG.baseline * 100);
+    els.resKwh.innerHTML = fmtNum(state.kwh) + "<small> 度</small>";
+    els.resKg.innerHTML = kg + "<small> kg</small>";
+    els.resPoints.innerHTML = fmtNum(state.points) + "<small> 點</small>";
+    els.ovResult.hidden = false;
+    els.ovBtn.textContent = "再玩一次";
+    var comfortNote = state.comfortLockCount > 0
+      ? "<br>本週觸發 <span class=\"hl-warn\">" + state.comfortLockCount + " 次</span>悶熱介入（不可硬撐影響學習），下次記得守住 28°C 底線。"
+      : "";
+    if(won){
+      state.ms30 = true;
+      els.ms30.classList.add("just");
+      els.ovTitle.textContent = CFG.goal + " 點達成";
+      els.ovSub.textContent = "用時 " + used + " 秒";
+      els.resLine.innerHTML =
+        "跟自己班上個月比進步 <span class=\"hl\">" + (rate > 0 ? "+" : "") + rate + "%</span>。" +
+        "<br><span class=\"hl\">" + CFG.ms1 + " 點</span>生活競賽減碳指標達標，" +
+        "<span class=\"hl\">" + CFG.goal + " 點</span>便服日（依生活競賽結果）。" +
+        comfortNote +
+        "<br>少吹冷氣不是忍耐，是看得見、算得出來。";
+      leafRain();
+      beep(784, 0.18, "triangle", 0.08);
+      setTimeout(function(){ beep(988, 0.18, "triangle", 0.08); }, 160);
+      setTimeout(function(){ beep(1319, 0.3, "triangle", 0.08); }, 320);
+    }else{
+      els.ovTitle.textContent = "週五放學・本週結算";
+      els.ovSub.textContent = "差 " + fmtNum(CFG.goal - state.points) + " 點";
+      els.resLine.innerHTML =
+        (state.points >= CFG.ms1
+          ? "<span class=\"hl\">" + CFG.ms1 + " 點</span>生活競賽減碳指標已達標，"
+          : "還差 " + fmtNum(CFG.ms1 - state.points) + " 點到 " + CFG.ms1 + " 點指標，") +
+        "跟上月比進步率 <span class=\"hl\">" + (rate > 0 ? "+" : "") + rate + "%</span>。" +
+        comfortNote +
+        "<br>每天放學確實關冷氣、開窗通風關冷氣，讓剩餘電量更多，再試一次。";
+      beep(330, 0.25, "triangle", 0.06);
+    }
+    render();
+    setTimeout(function(){ els.overlay.hidden = false; }, won ? 650 : 250);
+  }
+
+  function reset(showOverlay){
+    clearInterval(timerId);
+    clearAuditTimers();
+    state = freshState();
+    hideAudit();
+    document.body.classList.remove("comfort-locking");
+    clearTimeout(comfortBannerTimer);
+    if(els.comfortBanner) els.comfortBanner.classList.remove("show");
+    setLedgerOpen(false);
+    els.ledger.innerHTML = '<div class="ledger-empty" id="ledgerEmpty">尚無登記</div>';
+    els.ledgerEmpty = document.getElementById("ledgerEmpty");
+    els.periodBanner.classList.remove("show");
+    clearTimeout(periodBannerTimer);
+    els.ms15.classList.remove("just");
+    els.ms30.classList.remove("just");
+    els.startBtn.textContent = "開始遊戲";
+    els.ovTitle.textContent = "減碳存摺小遊戲";
+    els.ovResult.hidden = true;
+    els.ovBtn.textContent = "開始遊戲";
+    if(showOverlay !== false) els.overlay.hidden = false;
+    applyConfig();
+    updateClock(0, false);
+    updateLedgerBtn();
+    renderTemp();
+    render();
+  }
+
+  actionBtns.forEach(function(btn){
+    btn.addEventListener("click", function(){ deposit(btn); });
+  });
+  durationBtns.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      if(state.phase === "playing") return;
+      selectedDuration = parseInt(btn.getAttribute("data-duration"), 10);
+      CFG = makeConfig(selectedDuration);
+      reset(true);
+      toast(CFG.duration + " 秒・目標 " + CFG.goal + " 點");
+    });
+  });
+  if(els.ledgerToggleBtn){
+    els.ledgerToggleBtn.addEventListener("click", function(){
+      setLedgerOpen(!els.passbookCard.classList.contains("show-ledger"));
+    });
+  }
+  els.startBtn.addEventListener("click", startGame);
+  els.ovBtn.addEventListener("click", startGame);
+  els.resetBtn.addEventListener("click", function(){ reset(true); toast("已重置（" + CFG.duration + " 秒局）"); });
+  els.fullscreenBtn.addEventListener("click", function(){
+    try{
+      if(getFsElement()){
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if(ex) ex.call(document);
+      }else{
+        var req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+        if(!req){
+          toast("此瀏覽器不支援網頁全螢幕，可使用「加入主畫面」或隱藏工具列遊玩");
+          return;
+        }
+        var p = req.call(document.documentElement);
+        if(p && p.catch) p.catch(function(){ toast("這個環境擋住全螢幕，請用瀏覽器自己的全螢幕（F11）"); });
+      }
+    }catch(e){
+      toast("這個環境擋住全螢幕，請用瀏覽器自己的全螢幕（F11）");
+    }
+  });
+  document.addEventListener("fullscreenchange", updateFullscreenBtn);
+  document.addEventListener("webkitfullscreenchange", updateFullscreenBtn);
+  document.addEventListener("keydown", function(e){
+    if(e.key >= "1" && e.key <= "4"){
+      var btn = actionBtns[parseInt(e.key, 10) - 1];
+      if(btn && !btn.disabled) deposit(btn);
+    }
+  });
+
+  applyConfig();
+  updateClock(0, false);
+  updateLedgerBtn();
+  updateFullscreenBtn();
+  renderTemp();
+  render();
+})();
+</script>
+</body>
+</html>
